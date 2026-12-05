@@ -24,8 +24,8 @@ copy_skill() {
 command -v python3 >/dev/null 2>&1 || fail "Python 3 is required. Install it from https://www.python.org/downloads/"
 integration="${1:-both}"
 case "$integration" in
-    claude|windsurf|both) ;;
-    *) fail "Usage: $0 [claude|windsurf|both]" ;;
+    claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both) ;;
+    *) fail "Usage: $0 [claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both]" ;;
 esac
 
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,12 +35,43 @@ claude_dir="$home_dir/.claude"
 claude_skill="$claude_dir/skills/ai-cross-mem"
 windsurf_dir="$home_dir/.codeium/windsurf"
 windsurf_skill="$windsurf_dir/skills/ai-cross-mem"
+opencode_dir="$home_dir/.config/opencode"
+opencode_skill="$opencode_dir/skills/ai-cross-mem"
+copilot_skill="$home_dir/.copilot/skills/ai-cross-mem"
+copilot_instructions_dir="$home_dir/.copilot/instructions"
+copilot_instructions="$copilot_instructions_dir/ai-cross-mem.instructions.md"
+antigravity_base="$home_dir/.gemini"
+antigravity_app_skill="$antigravity_base/config/skills/ai-cross-mem"
+antigravity_cli_skill="$antigravity_base/antigravity-cli/skills/ai-cross-mem"
+antigravity_agents="$antigravity_base/AGENTS.md"
+gemini_cli_skill="$antigravity_base/skills/ai-cross-mem"
+gemini_cli_context="$antigravity_base/GEMINI.md"
+codex_skill="$home_dir/.agents/skills/ai-cross-mem"
+codex_context="$home_dir/.codex/AGENTS.md"
+cursor_skill="$home_dir/.cursor/skills/ai-cross-mem"
+kiro_skill="$home_dir/.kiro/skills/ai-cross-mem"
+kiro_context="$home_dir/.kiro/steering/AGENTS.md"
 
 if [[ "$integration" == "claude" || "$integration" == "both" ]]; then
     [[ -d "$project_root/skills/claude/ai-cross-mem" ]] || fail "Claude skill files are missing from $project_root."
 fi
 if [[ "$integration" == "windsurf" || "$integration" == "both" ]]; then
     [[ -d "$project_root/skills/windsurf/ai-cross-mem" ]] || fail "Windsurf skill files are missing from $project_root."
+fi
+if [[ "$integration" == "opencode" ]]; then
+    [[ -d "$project_root/skills/opencode/ai-cross-mem" ]] || fail "OpenCode skill files are missing from $project_root."
+fi
+if [[ "$integration" == "copilot" ]]; then
+    [[ -d "$project_root/skills/copilot/ai-cross-mem" ]] || fail "Copilot skill files are missing from $project_root."
+fi
+if [[ "$integration" == "antigravity" ]]; then
+    [[ -d "$project_root/skills/antigravity/ai-cross-mem" ]] || fail "Antigravity skill files are missing from $project_root."
+fi
+if [[ "$integration" == "gemini-cli" ]]; then
+    [[ -d "$project_root/skills/gemini-cli/ai-cross-mem" ]] || fail "Gemini CLI skill files are missing from $project_root."
+fi
+if [[ "$integration" == "codex" || "$integration" == "cursor" || "$integration" == "kiro" ]]; then
+    [[ -d "$project_root/skills/$integration/ai-cross-mem" ]] || fail "$integration skill files are missing from $project_root."
 fi
 python3 "$project_root/install_state.py" begin || fail "Could not record pre-install state."
 
@@ -90,6 +121,49 @@ if [[ "$integration" == "windsurf" || "$integration" == "both" ]]; then
     python3 "$project_root/hooks/windsurf/configure.py" || fail "Could not configure Windsurf hook."
 else
     say "Windsurf not detected; skipping its installation."
+fi
+
+if [[ "$integration" == "opencode" ]]; then
+    mkdir -p "$opencode_skill"
+    copy_skill "$project_root/skills/opencode/ai-cross-mem" "$opencode_skill"
+    append_config "$project_root/config/opencode/AGENTS.md" "$opencode_dir/AGENTS.md" "ai-cross-mem: Shared Memory System"
+fi
+
+if [[ "$integration" == "copilot" ]]; then
+    mkdir -p "$copilot_skill"
+    copy_skill "$project_root/skills/copilot/ai-cross-mem" "$copilot_skill"
+    mkdir -p "$copilot_instructions_dir"
+    cp "$project_root/config/copilot/ai-cross-mem.instructions.md" "$copilot_instructions"
+fi
+
+if [[ "$integration" == "antigravity" ]]; then
+    mkdir -p "$antigravity_app_skill" "$antigravity_cli_skill"
+    copy_skill "$project_root/skills/antigravity/ai-cross-mem" "$antigravity_app_skill"
+    copy_skill "$project_root/skills/antigravity/ai-cross-mem" "$antigravity_cli_skill"
+    append_config "$project_root/config/antigravity/AGENTS.md" "$antigravity_agents" "ai-cross-mem: Shared Memory System"
+fi
+
+if [[ "$integration" == "gemini-cli" ]]; then
+    mkdir -p "$gemini_cli_skill"
+    copy_skill "$project_root/skills/gemini-cli/ai-cross-mem" "$gemini_cli_skill"
+    append_config "$project_root/config/gemini-cli/GEMINI.md" "$gemini_cli_context" "ai-cross-mem: Shared Memory System"
+fi
+
+if [[ "$integration" == "codex" ]]; then
+    mkdir -p "$codex_skill"
+    copy_skill "$project_root/skills/codex/ai-cross-mem" "$codex_skill"
+    append_config "$project_root/config/codex/AGENTS.md" "$codex_context" "ai-cross-mem: Shared Memory System"
+fi
+
+if [[ "$integration" == "cursor" ]]; then
+    mkdir -p "$cursor_skill"
+    copy_skill "$project_root/skills/cursor/ai-cross-mem" "$cursor_skill"
+fi
+
+if [[ "$integration" == "kiro" ]]; then
+    mkdir -p "$kiro_skill"
+    copy_skill "$project_root/skills/kiro/ai-cross-mem" "$kiro_skill"
+    append_config "$project_root/config/kiro/AGENTS.md" "$kiro_context" "ai-cross-mem: Shared Memory System"
 fi
 
 if [[ "$integration" == "claude" || "$integration" == "both" ]]; then
@@ -150,4 +224,4 @@ fi
 say "Installed memories directory: $memory_dir"
 say "Selected integration(s): $integration"
 python3 "$project_root/install_state.py" capture || fail "Installed, but could not save the ownership manifest."
-say "Installation complete. Start a new Claude Code session to use ai-cross-mem."
+say "Installation complete. Start a new session in the selected integration."

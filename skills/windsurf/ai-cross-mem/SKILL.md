@@ -19,10 +19,18 @@ Saves automatically when:
 
 ### Search Memory
 
+Searches when the user asks to remember, recall, or be reminded of past work,
+decisions, preferences, or workflows, regardless of phrasing or language.
 Searches when:
 - User asks about previous work in current project
 - User says: "search memory", "what did we do with X"
 - **Only search in other projects** when user explicitly says "search in other projects"
+
+Users may paraphrase, use casual language, or mention when something happened.
+Extract the topic, entity, and action into concise search terms. If the first
+search finds nothing, retry with shorter terms and likely synonyms or
+translations; search topic and action separately when useful. Report no match
+only after reasonable retries, and never invent a memory.
 
 ## Commands
 
@@ -69,7 +77,8 @@ python ~/.codeium/windsurf/skills/ai-cross-mem/scripts/search_memory.py \
 
 ## Notes
 
-- Searches are ONLY current project by default
+- Search all shared projects when prior context or a saved preference may be relevant.
+- Choose memories by relevance of their What/Why action and content, not title alone; apply the best-matching instruction to the user's request.
 - Always show user what was found/saved
 - Don't save sensitive information
 

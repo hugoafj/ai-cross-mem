@@ -20,7 +20,7 @@
 [CmdletBinding()]
 param(
     [switch]$VerboseMode,
-    [ValidateSet("Claude", "Windsurf", "Both")]
+    [ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro", "Both")]
     [string]$Integration = "Both"
 )
 
@@ -103,6 +103,24 @@ $claudeAgents = Join-Path (Join-Path $homeDir ".claude") "AGENTS.md"
 $claudeMd = Join-Path (Join-Path $homeDir ".claude") "CLAUDE.md"
 $windsurfSkills = Join-Path (Join-Path (Join-Path (Join-Path $homeDir ".codeium") "windsurf") "skills") "ai-cross-mem"
 $windsurfAgents = Join-Path (Join-Path (Join-Path $homeDir ".codeium") "windsurf") "AGENTS.md"
+$opencodeBase = Join-Path (Join-Path $homeDir ".config") "opencode"
+$opencodeSkills = Join-Path (Join-Path $opencodeBase "skills") "ai-cross-mem"
+$opencodeAgents = Join-Path $opencodeBase "AGENTS.md"
+$copilotSkills = Join-Path (Join-Path (Join-Path $homeDir ".copilot") "skills") "ai-cross-mem"
+$copilotInstructionsDir = Join-Path (Join-Path $homeDir ".copilot") "instructions"
+$copilotInstructions = Join-Path $copilotInstructionsDir "ai-cross-mem.instructions.md"
+$antigravityBase = Join-Path $homeDir ".gemini"
+$antigravityAppSkills = Join-Path (Join-Path (Join-Path $antigravityBase "config") "skills") "ai-cross-mem"
+$antigravityCliSkills = Join-Path (Join-Path (Join-Path $antigravityBase "antigravity-cli") "skills") "ai-cross-mem"
+$antigravityAgents = Join-Path $antigravityBase "AGENTS.md"
+$geminiCliSkills = Join-Path (Join-Path $antigravityBase "skills") "ai-cross-mem"
+$geminiCliContext = Join-Path $antigravityBase "GEMINI.md"
+$codexSkills = Join-Path (Join-Path (Join-Path $homeDir ".agents") "skills") "ai-cross-mem"
+$codexBase = Join-Path $homeDir ".codex"
+$codexAgents = Join-Path $codexBase "AGENTS.md"
+$cursorSkills = Join-Path (Join-Path (Join-Path $homeDir ".cursor") "skills") "ai-cross-mem"
+$kiroSkills = Join-Path (Join-Path (Join-Path $homeDir ".kiro") "skills") "ai-cross-mem"
+$kiroSteering = Join-Path (Join-Path $homeDir ".kiro") "steering\AGENTS.md"
 
 $projectRoot = $PSScriptRoot
 $stateScript = Join-Path $projectRoot "install_state.py"
@@ -279,6 +297,145 @@ if ($Integration -in @("Windsurf", "Both")) {
     }
 }
 
+# Install OpenCode's independent skill and global instructions.
+if ($Integration -eq "OpenCode") {
+    $sourceOpenCode = Join-Path (Join-Path (Join-Path $projectRoot "skills") "opencode") "ai-cross-mem"
+    if (-not (Test-Path $sourceOpenCode)) {
+        Write-ErrorMsg "OpenCode skill not found at: $sourceOpenCode"
+        exit 1
+    }
+    New-Item -ItemType Directory -Force -Path $opencodeSkills | Out-Null
+    Copy-SkillTree -Source $sourceOpenCode -Destination $opencodeSkills
+    $openCodeAgentsSource = Join-Path (Join-Path (Join-Path $projectRoot "config") "opencode") "AGENTS.md"
+    $openCodeAgentsContent = (Get-Content $openCodeAgentsSource -Raw).TrimEnd()
+    $openCodeAgentsContent = "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->`n$openCodeAgentsContent`n<!-- END AI-CROSS-MEM MANAGED BLOCK -->"
+    if (Test-Path $opencodeAgents) {
+        $existing = Get-Content $opencodeAgents -Raw
+        $managedBlockPattern = '(?s)<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->.*?<!-- END AI-CROSS-MEM MANAGED BLOCK -->'
+        if ($existing -match $managedBlockPattern) {
+            $updated = [regex]::Replace(
+                $existing,
+                $managedBlockPattern,
+                [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $openCodeAgentsContent },
+                1
+            )
+            Set-Content -Path $opencodeAgents -Value $updated -Encoding UTF8 -NoNewline
+        } elseif ($existing -notmatch "ai-cross-mem: Shared Memory System") {
+            Copy-Item $opencodeAgents "$opencodeAgents.backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+            Add-Content -Path $opencodeAgents -Value "`n`n$openCodeAgentsContent"
+        }
+    } else {
+        New-Item -ItemType Directory -Force -Path $opencodeBase | Out-Null
+        Set-Content -Path $opencodeAgents -Value $openCodeAgentsContent -Encoding ASCII
+    }
+}
+
+# Install GitHub Copilot's personal skill, available across VS Code workspaces.
+if ($Integration -eq "Copilot") {
+    $sourceCopilot = Join-Path (Join-Path (Join-Path $projectRoot "skills") "copilot") "ai-cross-mem"
+    if (-not (Test-Path $sourceCopilot)) {
+        Write-ErrorMsg "Copilot skill not found at: $sourceCopilot"
+        exit 1
+    }
+    New-Item -ItemType Directory -Force -Path $copilotSkills | Out-Null
+    Copy-SkillTree -Source $sourceCopilot -Destination $copilotSkills
+    Write-Success "Copilot personal skill copied to: $copilotSkills"
+    $sourceInstructions = Join-Path (Join-Path (Join-Path $projectRoot "config") "copilot") "ai-cross-mem.instructions.md"
+    if (-not (Test-Path $sourceInstructions)) {
+        Write-ErrorMsg "Copilot instructions not found at: $sourceInstructions"
+        exit 1
+    }
+    New-Item -ItemType Directory -Force -Path $copilotInstructionsDir | Out-Null
+    Copy-Item -Path $sourceInstructions -Destination $copilotInstructions -Force
+    Write-Success "Copilot global instructions copied to: $copilotInstructions"
+}
+
+# Install Antigravity's IDE/app and CLI skills plus shared global rules.
+if ($Integration -eq "Antigravity") {
+    $sourceAntigravity = Join-Path (Join-Path (Join-Path $projectRoot "skills") "antigravity") "ai-cross-mem"
+    if (-not (Test-Path $sourceAntigravity)) {
+        Write-ErrorMsg "Antigravity skill not found at: $sourceAntigravity"
+        exit 1
+    }
+    New-Item -ItemType Directory -Force -Path $antigravityAppSkills | Out-Null
+    New-Item -ItemType Directory -Force -Path $antigravityCliSkills | Out-Null
+    Copy-SkillTree -Source $sourceAntigravity -Destination $antigravityAppSkills
+    Copy-SkillTree -Source $sourceAntigravity -Destination $antigravityCliSkills
+
+    $agentsSource = Join-Path (Join-Path (Join-Path $projectRoot "config") "antigravity") "AGENTS.md"
+    $agentsContent = Get-Content $agentsSource -Raw
+    $agentsContent = "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->`n$agentsContent`n<!-- END AI-CROSS-MEM MANAGED BLOCK -->"
+    if (Test-Path $antigravityAgents) {
+        $existing = Get-Content $antigravityAgents -Raw
+        if ($existing -notmatch "ai-cross-mem: Shared Memory System") {
+            Copy-Item $antigravityAgents "$antigravityAgents.backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+            Add-Content -Path $antigravityAgents -Value "`n`n$agentsContent"
+        }
+    } else {
+        New-Item -ItemType Directory -Force -Path $antigravityBase | Out-Null
+        Set-Content -Path $antigravityAgents -Value $agentsContent -Encoding ASCII
+    }
+    Write-Success "Antigravity skills installed for IDE/app and CLI"
+}
+
+# Install Gemini CLI's user skill and global context instructions.
+if ($Integration -eq "GeminiCLI") {
+    $sourceGeminiCLI = Join-Path (Join-Path (Join-Path $projectRoot "skills") "gemini-cli") "ai-cross-mem"
+    if (-not (Test-Path $sourceGeminiCLI)) {
+        Write-ErrorMsg "Gemini CLI skill not found at: $sourceGeminiCLI"
+        exit 1
+    }
+    New-Item -ItemType Directory -Force -Path $geminiCliSkills | Out-Null
+    Copy-SkillTree -Source $sourceGeminiCLI -Destination $geminiCliSkills
+    $geminiContextSource = Join-Path (Join-Path (Join-Path $projectRoot "config") "gemini-cli") "GEMINI.md"
+    if (Test-Path $geminiCliContext) {
+        $existing = Get-Content $geminiCliContext -Raw
+        if ($existing -notmatch "ai-cross-mem: Shared Memory System") {
+            Copy-Item $geminiCliContext "$geminiCliContext.backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+            Add-Content -Path $geminiCliContext -Value "`n`n<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->`n$(Get-Content $geminiContextSource -Raw)`n<!-- END AI-CROSS-MEM MANAGED BLOCK -->"
+        }
+    } else {
+        Set-Content -Path $geminiCliContext -Value "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->`n$(Get-Content $geminiContextSource -Raw)`n<!-- END AI-CROSS-MEM MANAGED BLOCK -->" -Encoding UTF8
+    }
+    Write-Success "Gemini CLI global skill and context installed"
+}
+
+foreach ($integrationName in @("Codex", "Cursor", "Kiro")) {
+    if ($Integration -ne $integrationName) { continue }
+    $sourceSkill = Join-Path (Join-Path (Join-Path $projectRoot "skills") $integrationName.ToLowerInvariant()) "ai-cross-mem"
+    if (-not (Test-Path $sourceSkill)) {
+        Write-ErrorMsg "$integrationName skill not found at: $sourceSkill"
+        exit 1
+    }
+    if ($integrationName -eq "Codex") {
+        $destinationSkill = $codexSkills
+        $contextPath = $codexAgents
+        $contextSource = Join-Path (Join-Path (Join-Path $projectRoot "config") "codex") "AGENTS.md"
+    } elseif ($integrationName -eq "Cursor") {
+        $destinationSkill = $cursorSkills
+    } else {
+        $destinationSkill = $kiroSkills
+        $contextPath = $kiroSteering
+        $contextSource = Join-Path (Join-Path (Join-Path $projectRoot "config") "kiro") "AGENTS.md"
+    }
+    New-Item -ItemType Directory -Force -Path $destinationSkill | Out-Null
+    Copy-SkillTree -Source $sourceSkill -Destination $destinationSkill
+    if ($integrationName -ne "Cursor") {
+        $contextText = "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->`n$(Get-Content $contextSource -Raw)`n<!-- END AI-CROSS-MEM MANAGED BLOCK -->"
+        if (Test-Path $contextPath) {
+            $existingContext = Get-Content $contextPath -Raw
+            if ($existingContext -notmatch "ai-cross-mem: Shared Memory System") {
+                Copy-Item $contextPath "$contextPath.backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+                Add-Content -Path $contextPath -Value "`n`n$contextText"
+            }
+        } else {
+            New-Item -ItemType Directory -Force -Path (Split-Path $contextPath -Parent) | Out-Null
+            Set-Content -Path $contextPath -Value $contextText -Encoding UTF8
+        }
+    }
+    Write-Success "$integrationName skill and global instructions installed"
+}
+
 # 9. Copy the check_memory.py hook and register it in Claude's settings.json
 if ($Integration -in @("Claude", "Both")) {
 Write-Info "Installing Claude automatic review hook..."
@@ -351,10 +508,43 @@ if ($Integration -in @("Windsurf", "Both")) {
     Write-Host "  -> Windsurf config: $windsurfAgents" -ForegroundColor White
 }
 
+if ($Integration -eq "Copilot") {
+    Write-Host "  -> Copilot personal skill: $copilotSkills" -ForegroundColor White
+    Write-Host "  -> Copilot global instructions: $copilotInstructions" -ForegroundColor White
+}
+if ($Integration -eq "Antigravity") {
+    Write-Host "  -> Antigravity IDE/app skill: $antigravityAppSkills" -ForegroundColor White
+    Write-Host "  -> Antigravity CLI skill: $antigravityCliSkills" -ForegroundColor White
+    Write-Host "  -> Antigravity global instructions: $antigravityAgents" -ForegroundColor White
+}
+if ($Integration -eq "GeminiCLI") {
+    Write-Host "  -> Gemini CLI skill: $geminiCliSkills" -ForegroundColor White
+    Write-Host "  -> Gemini CLI global context: $geminiCliContext" -ForegroundColor White
+}
+if ($Integration -eq "Codex") {
+    Write-Host "  -> Codex skill: $codexSkills" -ForegroundColor White
+    Write-Host "  -> Codex global instructions: $codexAgents" -ForegroundColor White
+}
+if ($Integration -eq "Cursor") {
+    Write-Host "  -> Cursor skill: $cursorSkills" -ForegroundColor White
+}
+if ($Integration -eq "Kiro") {
+    Write-Host "  -> Kiro skill: $kiroSkills" -ForegroundColor White
+    Write-Host "  -> Kiro global steering instructions: $kiroSteering" -ForegroundColor White
+}
+
 Write-Host ""
 Write-Host "Next steps:" -ForegroundColor Yellow
 if ($Integration -eq "Windsurf") {
     Write-Host "  1. Restart Windsurf to load the skill and Cascade hook" -ForegroundColor White
+} elseif ($Integration -eq "Copilot") {
+    Write-Host "  1. Start a new GitHub Copilot Agent chat in VS Code" -ForegroundColor White
+} elseif ($Integration -eq "Antigravity") {
+    Write-Host "  1. Restart Antigravity IDE/app or start a new Antigravity CLI session" -ForegroundColor White
+} elseif ($Integration -eq "GeminiCLI") {
+    Write-Host "  1. Start a new Gemini CLI session (user skill: ~/.gemini/skills/ai-cross-mem)" -ForegroundColor White
+} elseif ($Integration -in @("Codex", "Cursor", "Kiro")) {
+    Write-Host "  1. Start a new $Integration session to discover its global skill" -ForegroundColor White
 } elseif ($Integration -eq "Both") {
     Write-Host "  1. Open a new Claude Code session and restart Windsurf" -ForegroundColor White
 } else {

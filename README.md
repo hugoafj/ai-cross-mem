@@ -1,6 +1,6 @@
 # ai-cross-mem: Shared Memory System
 
-Shared memory system across sessions for Claude Code and Windsurf. Its skills guide the agent to save plans, decisions, and solved problems so you can recover context in later sessions.
+Shared memory across sessions and projects for Claude Code, Windsurf, OpenCode, GitHub Copilot in VS Code, Google Antigravity (IDE/app and CLI), Gemini CLI, Codex, Cursor, and Kiro. Integration-specific skills and instructions guide each agent to save and retrieve useful context without tying memories to one IDE.
 
 ## Problem It Solves
 
@@ -15,7 +15,10 @@ When working with AI across different sessions, the agent doesn't remember what 
 
 - ✅ **Agent-guided memory** - Skills instruct the agent when and how to save plans, decisions, and problems
 - ✅ **Smart search** - Agent finds relevant memories when you ask
-- ✅ **Cross-IDE** - Works in Claude Code and Devin/Windsurf
+- ✅ **Cross-project retrieval** - Relevant memories can be searched across all projects
+- ✅ **Natural-language memory search** - Ranks by memory content and intent, not just title; handles conversational paraphrases, common Spanish/English wording, synonyms, GitHub/Git terminology, and smiley emojis/emoticons across all supported integrations
+- ✅ **Recall retries** - Skills guide agents to extract the topic and action from casual requests, then retry with shorter terms, synonyms/translations, or separate topic/action queries before reporting no match
+- ✅ **Cross-IDE** - Works in Claude Code, Windsurf, OpenCode, GitHub Copilot in VS Code, Antigravity, Gemini CLI, Codex, Cursor, and Kiro
 - ✅ **Simple** - Just Markdown files, no database
 - ✅ **Portable** - Share memories between machines by copying `~/Documents/ai-cross-mem/`
 
@@ -24,7 +27,7 @@ When working with AI across different sessions, the agent doesn't remember what 
 ### Requirements
 
 - Python 3.7+ installed
-- Claude Code, Windsurf, or both (choose at install time)
+- At least one supported integration (choose which one(s) to install)
 - Windows PowerShell 5.1+ (Windows) or Bash 3.2+ (macOS)
 
 ### Windows
@@ -34,9 +37,16 @@ cd C:\AI_Projects\ai-cross-mem
 .\install.ps1 -Integration Both
 ```
 
-Use `-Integration Claude` or `-Integration Windsurf` to install only one.
+Use `-Integration Claude`, `-Integration Windsurf`, `-Integration OpenCode`,
+`-Integration Copilot`, `-Integration Antigravity`, `-Integration GeminiCLI`,
+`-Integration Codex`, `-Integration Cursor`, or `-Integration Kiro` to install
+only one.
 The default is `Both`. On macOS, use `bash install.sh claude`,
-`bash install.sh windsurf`, or `bash install.sh both` (default: `both`).
+`bash install.sh windsurf`, `bash install.sh opencode`,
+`bash install.sh copilot`, `bash install.sh antigravity`,
+`bash install.sh gemini-cli`, `bash install.sh codex`, `bash install.sh cursor`,
+or `bash install.sh kiro`. The default
+`both` selection continues to install Claude and Windsurf.
 
 ### macOS
 
@@ -45,9 +55,9 @@ cd ~/ai_projects/ai-cross-mem
 bash install.sh
 ```
 
-The macOS installer requires Python 3. It installs only the selected integration(s); Claude and Windsurf use separate scripts, instructions, and hook state. Their memory files intentionally share `~/Documents/ai-cross-mem`. Existing configuration files are backed up before ai-cross-mem instructions are appended.
+The macOS installer requires Python 3. Each integration has its own skill and instructions; select one or more when installing. Commands are `claude`, `windsurf`, `opencode`, `copilot`, `antigravity`, `gemini-cli`, `codex`, `cursor`, and `kiro` for `install.sh`, and `Claude`, `Windsurf`, `OpenCode`, `Copilot`, `Antigravity`, `GeminiCLI`, `Codex`, `Cursor`, and `Kiro` for `install.ps1 -Integration`. `Both` selects Claude and Windsurf. All integrations share `~/Documents/ai-cross-mem`; their skill and global-instruction locations are described below under [What It Installs](#what-it-installs).
 
-**PR validation note:** On Windows, the installer test suite passes, with only the macOS integration test skipped. The Windsurf-only install and hook script passed local checks, but the Cascade UI has not yet been verified with a real `post_write_code` event. Before sending the PR, test both the installation and visible reminder on macOS and verify the reminder in Windsurf/Cascade on Windows.
+**Release 3 validation:** The installer, updater, uninstaller, and memory-search test suite passes on Windows. The macOS integration checks and the real Windsurf/Cascade `post_write_code` reminder were also completed manually by Hugo. CI runs the automated platform tests on Windows and macOS.
 
 ## Updating
 
@@ -81,9 +91,16 @@ only the selected integration(s):
 1. Creates `~/Documents/ai-cross-mem/` for shared memories.
 2. Claude installs its skill, Claude configuration, and Claude hook under Claude's own paths.
 3. Windsurf installs its skill, Windsurf configuration, and Cascade hook under Windsurf's own paths.
-4. Choosing one integration does not install or configure the other.
+4. OpenCode installs its own global skill and `AGENTS.md` under `~/.config/opencode/`.
+5. GitHub Copilot installs its personal Agent Skill under `~/.copilot/skills/ai-cross-mem/` and global instructions under `~/.copilot/instructions/`, so memory lookup guidance is available across VS Code workspaces.
+6. Antigravity installs global skills for its IDE/app and CLI separately, and adds shared rules to `~/.gemini/AGENTS.md`.
+7. Gemini CLI installs a user skill under `~/.gemini/skills/ai-cross-mem/` and global instructions in `~/.gemini/GEMINI.md`.
+8. Codex installs a user skill in `~/.agents/skills/ai-cross-mem/` and global guidance in `~/.codex/AGENTS.md`. For recall requests, these instructions require a successful all-project search before answering; use the one-line command format so it works in Windows PowerShell.
+9. Cursor installs a user skill in `~/.cursor/skills/ai-cross-mem/`. Cursor's global User Rules live in Cursor settings, so the installer leaves them untouched.
+10. Kiro installs a user skill in `~/.kiro/skills/ai-cross-mem/` and global guidance in `~/.kiro/steering/AGENTS.md`.
+11. Choosing one integration does not install or configure the others. OpenCode currently has no configured hook.
 
-**Important**: The installers preserve existing configuration by appending ai-cross-mem instructions rather than replacing the configuration. Existing configuration is backed up before it is changed. They exclude Python bytecode/cache artifacts from copied skills and do not delete or overwrite saved memories.
+**Important**: Installers preserve user configuration and update only ai-cross-mem-managed sections where supported. They exclude Python bytecode/cache artifacts from copied skills and never delete or overwrite saved memories.
 
 ## Usage
 
@@ -97,11 +114,23 @@ The system works automatically:
 - You solve a complex problem
 - You say: "save this to memory"
 
-**The agent is instructed to search memory when**:
+**The agent is instructed to search shared memories across all projects when**:
 - You ask: "what did we do with X", "why did we decide Y"
-- You reference something from previous sessions
+- You refer to something from previous sessions, even indirectly or conversationally (for example, "how did we settle on doing this last time?")
+- You mention a saved preference or another remembered detail
+- You phrase the request naturally, such as "¿cómo habíamos quedado para subir los cambios?" or "what language did I want answers in?"
+
+The skills direct agents to extract the topic, entity, and action from casual
+requests, then retry searches with shorter terms, synonyms/translations, or
+separate topic and action queries if the first attempt finds nothing. Search is
+based on memory content and relevance, not title matching alone. Retrieval is
+on demand; memories are not loaded automatically at session startup.
 
 ### Manual
+
+The command examples below use Claude's installed skill path. For another
+integration, use its skill path from [What It Installs](#what-it-installs);
+each integration has standalone scripts for the same memory format.
 
 #### Save a memory
 
@@ -130,13 +159,14 @@ python ~/.claude/skills/ai-cross-mem/scripts/save_memory.py \
 #### Search memories
 
 ```bash
-# Search in current project
-python ~/.claude/skills/ai-cross-mem/scripts/search_memory.py \
-  --query "oauth"
-
-# Search in all projects
+# Search across all projects (default for contextual memory lookups)
 python ~/.claude/skills/ai-cross-mem/scripts/search_memory.py \
   --all-projects \
+  --query "oauth"
+
+# Limit search to one project
+python ~/.claude/skills/ai-cross-mem/scripts/search_memory.py \
+  --project api-backend \
   --query "authentication"
 ```
 
@@ -319,13 +349,16 @@ python --version  # or python3 --version
 
 - Verify correct project: project name is current folder name
 - Verify exists: `ls ~/Documents/ai-cross-mem/[project]/`
-- Try with `--all-projects` if searching in another project
+- For cross-project lookups, use `--all-projects`
+- Memory retrieval is on demand; files are shared, but not injected automatically at session startup
 
 ## Project Structure
 
 ```
 ai-cross-mem/
 ├── README.md                       # This file
+├── NOTES.md                        # Architecture and integration notes
+├── TODO.md                         # Completed and planned project work
 ├── install.ps1                     # Windows installer
 ├── install.sh                      # macOS installer
 ├── update.py                       # Cross-platform release updater
@@ -334,29 +367,29 @@ ai-cross-mem/
 ├── uninstall.sh                    # macOS uninstaller
 ├── uninstall.py                    # Shared safe-uninstall implementation
 ├── install_state.py                # Records installer-owned changes
-├── tests/                           # Installer, updater, and uninstaller tests
+├── tests/                           # Installer, updater, uninstaller, and search tests
 ├── .github/workflows/               # Windows and macOS CI
 │
-├── skills/                         # Skills for each IDE
-│   ├── claude/ai-cross-mem/
-│   │   ├── SKILL.md                # Skill definition for Claude
-│   │   └── scripts/
-│   │       ├── __init__.py
-│   │       ├── utils.py            # Shared functions
-│   │       ├── save_memory.py      # Save memories
-│   │       ├── search_memory.py    # Search memories
-│   │       └── update_memory.py    # Update memories
-│   │
-│   └── windsurf/ai-cross-mem/
-│       ├── SKILL.md                # Skill for Windsurf
-│       └── scripts/                # Standalone Windsurf scripts
+├── skills/                         # Standalone skill and scripts per integration
+│   ├── claude/                     # Claude Code
+│   ├── windsurf/                   # Windsurf/Cascade
+│   ├── opencode/
+│   ├── copilot/
+│   ├── antigravity/
+│   ├── gemini-cli/
+│   ├── codex/
+│   ├── cursor/
+│   └── kiro/
 │
-├── config/                         # Global configuration
+├── config/                         # Integration-specific global instructions
 │   ├── claude/
-│   │   ├── CLAUDE.md               # Claude global config
-│   │   └── AGENTS.md               # ai-cross-mem rules
-│   └── windsurf/
-│       └── AGENTS.md               # Devin rules
+│   ├── windsurf/
+│   ├── opencode/
+│   ├── copilot/
+│   ├── antigravity/
+│   ├── gemini-cli/
+│   ├── codex/
+│   └── kiro/
 │
 ├── hooks/                          # Integration-specific hooks
 │   ├── claude/
@@ -376,13 +409,15 @@ ai-cross-mem/
 - [x] Windows installation script
 - [x] update_memory.py script
 - [x] Windsurf skill
-- [x] 15-minute review hook (Claude hook; Windsurf hook displays a user-facing reminder)
+- [x] 15-minute memory review hook for Claude; Windsurf displays a user-facing reminder through its Cascade hook
 - [x] macOS installer
 - [x] Windows and macOS uninstallation scripts
 - [x] Automated installer/updater/uninstaller tests
+- [x] Standalone skills and installation lifecycle for OpenCode, Copilot, Antigravity, Gemini CLI, Codex, Cursor, and Kiro
+- [x] Content-ranked, multilingual conversational memory search and retry guidance across all integrations
 
 ---
 
 **Version**: 1.0.0  
-**Last updated**: 2026-11-22
+**Last updated**: 2026-12-05
 **Author**: Hugo Flores (https://github.com/hugoafj)
