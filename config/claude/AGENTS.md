@@ -34,7 +34,7 @@ Searches automatically when:
 - You detect question refers to past decision in same project
 - User says: "search memory", "what did we do with X", "why did we decide Y"
 
-**Important**: Searches ONLY in current project by default. Only use `--all-projects` when user explicitly says "search in other projects" or mentions a specific project.
+**Important**: Search all shared projects when a saved memory may be relevant. Rank by the What/Why content and the action the user wants, not by title alone; apply the best-matching saved instruction. Use `--project` only when the user explicitly limits the search to one project.
 
 ### Update Memory
 
@@ -125,7 +125,7 @@ python ~/.claude/skills/ai-cross-mem/scripts/search_memory.py \
 ## Notes
 
 - **Project auto-detected** from current folder name
-- **Searches are ONLY current project by default** - `--all-projects` requires explicit request
+- Search all shared projects when prior context may be relevant; limit to one project only when requested.
 - **Always show user** what memories were found/saved
 - **Make explicit references** to used memories ("according to memory from [date]")
 - **Don't save sensitive information** - no credentials, API keys, PII

@@ -43,6 +43,20 @@ def managed_roots():
         home / ".claude" / "CLAUDE.md",
         home / ".claude" / "settings.json",
         home / ".codeium" / "windsurf" / "AGENTS.md",
+        home / ".config" / "opencode" / "skills" / "ai-cross-mem",
+        home / ".config" / "opencode" / "AGENTS.md",
+        home / ".copilot" / "skills" / "ai-cross-mem",
+        home / ".copilot" / "instructions" / "ai-cross-mem.instructions.md",
+        home / ".gemini" / "config" / "skills" / "ai-cross-mem",
+        home / ".gemini" / "antigravity-cli" / "skills" / "ai-cross-mem",
+        home / ".gemini" / "AGENTS.md",
+        home / ".gemini" / "skills" / "ai-cross-mem",
+        home / ".gemini" / "GEMINI.md",
+        home / ".agents" / "skills" / "ai-cross-mem",
+        home / ".codex" / "AGENTS.md",
+        home / ".cursor" / "skills" / "ai-cross-mem",
+        home / ".kiro" / "skills" / "ai-cross-mem",
+        home / ".kiro" / "steering" / "AGENTS.md",
     ]
 
 

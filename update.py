@@ -20,6 +20,14 @@ USER_AGENT = "ai-cross-mem-updater"
 TARGETS = {
     "claude_skill": Path.home() / ".claude" / "skills" / "ai-cross-mem",
     "windsurf_skill": Path.home() / ".codeium" / "windsurf" / "skills" / "ai-cross-mem",
+    "opencode_skill": Path.home() / ".config" / "opencode" / "skills" / "ai-cross-mem",
+    "copilot_skill": Path.home() / ".copilot" / "skills" / "ai-cross-mem",
+    "antigravity_app_skill": Path.home() / ".gemini" / "config" / "skills" / "ai-cross-mem",
+    "antigravity_cli_skill": Path.home() / ".gemini" / "antigravity-cli" / "skills" / "ai-cross-mem",
+    "gemini_cli_skill": Path.home() / ".gemini" / "skills" / "ai-cross-mem",
+    "codex_skill": Path.home() / ".agents" / "skills" / "ai-cross-mem",
+    "cursor_skill": Path.home() / ".cursor" / "skills" / "ai-cross-mem",
+    "kiro_skill": Path.home() / ".kiro" / "skills" / "ai-cross-mem",
     "claude_hooks": Path.home() / ".claude" / "skills" / "ai-cross-mem" / "hooks",
 }
 
@@ -145,6 +153,21 @@ def _installed_integrations():
             integrations.add("claude")
         if "/.codeium/windsurf/" in normalized:
             integrations.add("windsurf")
+        if "/.config/opencode/" in normalized:
+            integrations.add("opencode")
+        if "/.copilot/skills/ai-cross-mem/" in normalized:
+            integrations.add("copilot")
+        if "/.gemini/config/skills/ai-cross-mem/" in normalized or \
+                "/.gemini/antigravity-cli/skills/ai-cross-mem/" in normalized:
+            integrations.add("antigravity")
+        if "/.gemini/skills/ai-cross-mem/" in normalized:
+            integrations.add("gemini-cli")
+        if "/.agents/skills/ai-cross-mem/" in normalized:
+            integrations.add("codex")
+        if "/.cursor/skills/ai-cross-mem/" in normalized:
+            integrations.add("cursor")
+        if "/.kiro/skills/ai-cross-mem/" in normalized:
+            integrations.add("kiro")
     return ",".join(sorted(integrations)) if integrations else "both"
 
 
@@ -161,30 +184,29 @@ def install_manifest_path():
 
 def _run_installer(source, integrations="both"):
     selected = integrations.split(",")
-    windows_selection = "Both" if selected == ["claude", "windsurf"] else selected[0].capitalize()
-    mac_selection = "both" if selected == ["claude", "windsurf"] else selected[0]
+    if selected == ["claude", "windsurf"]:
+        selected = ["both"]
     system = platform.system()
-    if system == "Windows":
-        command = [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(source / "install.ps1"),
-            "-Integration",
-            windows_selection,
-        ]
-    elif system == "Darwin":
-        command = ["bash", str(source / "install.sh"), mac_selection]
-    else:
+    if system not in ("Windows", "Darwin"):
         raise UpdateError("Updates are supported on Windows and macOS only.")
-    try:
-        subprocess.run(command, cwd=str(source), check=True)
-    except FileNotFoundError as error:
-        raise UpdateError("Could not start the platform installer: {}".format(error))
-    except subprocess.CalledProcessError as error:
-        raise UpdateError("The platform installer failed with exit code {}.".format(error.returncode))
+    for integration in selected:
+        if system == "Windows":
+            windows_integration = {
+                "gemini-cli": "GeminiCLI",
+            }.get(integration, "Both" if integration == "both" else integration.capitalize())
+            command = [
+                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(source / "install.ps1"), "-Integration",
+                windows_integration,
+            ]
+        else:
+            command = ["bash", str(source / "install.sh"), integration]
+        try:
+            subprocess.run(command, cwd=str(source), check=True)
+        except FileNotFoundError as error:
+            raise UpdateError("Could not start the platform installer: {}".format(error))
+        except subprocess.CalledProcessError as error:
+            raise UpdateError("The platform installer failed with exit code {}.".format(error.returncode))
 
 
 def update(source=None, assume_yes=False):

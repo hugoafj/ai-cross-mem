@@ -36,12 +36,89 @@ class InstallerTests(unittest.TestCase):
         self.assertIn(".codeium", hook_script)
         self.assertNotIn(".claude", hook_script)
 
+    def test_opencode_package_is_self_contained_and_uses_its_global_locations(self):
+        package = ROOT / "skills" / "opencode" / "ai-cross-mem"
+        for name in ("utils.py", "save_memory.py", "search_memory.py"):
+            self.assertTrue((package / "scripts" / name).is_file())
+        skill = (package / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("~/.config/opencode/skills/ai-cross-mem/scripts", skill)
+        self.assertIn("ai-cross-mem", skill)
+        self.assertIn("--all-projects --query", skill)
+        self.assertNotIn("only when the user explicitly asks", skill)
+        self.assertTrue((ROOT / "config" / "opencode" / "AGENTS.md").is_file())
+
     def test_installers_accept_an_explicit_integration_choice(self):
         powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
         shell = (ROOT / "install.sh").read_text(encoding="utf-8")
-        self.assertIn('[ValidateSet("Claude", "Windsurf", "Both")]', powershell)
+        self.assertIn(
+            '[ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro", "Both")]',
+            powershell,
+        )
         self.assertIn('integration="${1:-both}"', shell)
-        self.assertIn('claude|windsurf|both', shell)
+        self.assertIn('"Codex", "Cursor", "Kiro"', powershell)
+        self.assertIn('claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both', shell)
+        self.assertIn('opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both', shell)
+
+    def test_copilot_package_is_self_contained_and_uses_personal_skill_location(self):
+        package = ROOT / "skills" / "copilot" / "ai-cross-mem"
+        for name in ("utils.py", "save_memory.py", "search_memory.py", "update_memory.py"):
+            self.assertTrue((package / "scripts" / name).is_file())
+        skill = (package / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("~/.copilot/skills/ai-cross-mem/scripts", skill)
+        self.assertIn("--all-projects", skill)
+        instructions = (
+            ROOT / "config" / "copilot" / "ai-cross-mem.instructions.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn('applyTo: "**"', instructions)
+        self.assertIn("the shared memory across all projects before answering", instructions)
+
+    def test_antigravity_package_is_standalone_for_ide_and_cli_locations(self):
+        package = ROOT / "skills" / "antigravity" / "ai-cross-mem"
+        for name in ("utils.py", "save_memory.py", "search_memory.py", "update_memory.py"):
+            self.assertTrue((package / "scripts" / name).is_file())
+        skill = (package / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("~/.gemini/config/skills/ai-cross-mem/scripts", skill)
+        self.assertIn("--all-projects", skill)
+        self.assertTrue((ROOT / "config" / "antigravity" / "AGENTS.md").is_file())
+
+    def test_gemini_cli_package_uses_global_skill_and_context_locations(self):
+        package = ROOT / "skills" / "gemini-cli" / "ai-cross-mem"
+        for name in ("utils.py", "save_memory.py", "search_memory.py", "update_memory.py"):
+            self.assertTrue((package / "scripts" / name).is_file())
+        skill = (package / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("~/.gemini/skills/ai-cross-mem/scripts", skill)
+        self.assertIn("--all-projects", skill)
+        context = (ROOT / "config" / "gemini-cli" / "GEMINI.md").read_text(encoding="utf-8")
+        self.assertIn("ai-cross-mem: Shared Memory System", context)
+        self.assertIn("all shared projects", context)
+
+    def test_codex_cursor_and_kiro_packages_use_global_skill_locations(self):
+        expected = {
+            "codex": ('$HOME/.agents/skills/ai-cross-mem/scripts', "config/codex/AGENTS.md"),
+            "cursor": ("~/.cursor/skills/ai-cross-mem/scripts", None),
+            "kiro": ("~/.kiro/skills/ai-cross-mem/scripts", "config/kiro/AGENTS.md"),
+        }
+        for integration, (path, context) in expected.items():
+            with self.subTest(integration=integration):
+                package = ROOT / "skills" / integration / "ai-cross-mem"
+                for name in ("utils.py", "save_memory.py", "search_memory.py", "update_memory.py"):
+                    self.assertTrue((package / "scripts" / name).is_file())
+                skill = (package / "SKILL.md").read_text(encoding="utf-8")
+                self.assertIn(path, skill)
+                self.assertIn("--all-projects", skill)
+                if context is not None:
+                    self.assertTrue((ROOT / context).is_file())
+
+    def test_codex_recall_instructions_require_search_and_use_powershell_safe_commands(self):
+        skill = (ROOT / "skills" / "codex" / "ai-cross-mem" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        context = (ROOT / "config" / "codex" / "AGENTS.md").read_text(encoding="utf-8")
+        for text in (skill, context):
+            self.assertIn("before answering", text)
+            self.assertIn("--all-projects", text)
+            self.assertIn("unless the search", text)
+            self.assertNotIn(" \\\n", text)
 
     def test_windsurf_hook_configuration_preserves_other_hooks(self):
         with tempfile.TemporaryDirectory() as home:
@@ -207,6 +284,246 @@ class InstallerTests(unittest.TestCase):
             self.assertFalse(list((windsurf / "skills" / "ai-cross-mem").rglob("__pycache__")))
             self.assertFalse(list((windsurf / "skills" / "ai-cross-mem").rglob("*.pyc")))
             self.assertFalse((Path(home) / ".claude").exists())
+
+    @unittest.skipUnless(platform.system() in ("Windows", "Darwin"), "Windows/macOS integration test")
+    def test_opencode_only_installs_its_own_files_and_is_uninstalled_independently(self):
+        from _support import run_checked
+        import uninstall
+
+        with tempfile.TemporaryDirectory() as home:
+            home_path = Path(home)
+            env = os.environ.copy()
+            env["USERPROFILE"] = home
+            env["HOME"] = home
+            opencode_config = home_path / ".config" / "opencode"
+            opencode_config.mkdir(parents=True)
+            opencode_agents = opencode_config / "AGENTS.md"
+            opencode_agents.write_text(
+                "# User instructions\nkeep this\n\n"
+                "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->\n"
+                "# ai-cross-mem: Shared Memory System\nold managed text\n"
+                "<!-- END AI-CROSS-MEM MANAGED BLOCK -->\n",
+                encoding="utf-8",
+            )
+            if platform.system() == "Windows":
+                env["LOCALAPPDATA"] = str(home_path / "AppData" / "Local")
+                powershell = os.environ.get("WINDIR", r"C:\Windows") + (
+                    r"\System32\WindowsPowerShell\v1.0\powershell.exe"
+                )
+                command = [
+                    powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(ROOT / "install.ps1"), "-Integration", "OpenCode",
+                ]
+            else:
+                command = ["bash", str(ROOT / "install.sh"), "opencode"]
+            run_checked(command, cwd=ROOT, env=env)
+
+            opencode = home_path / ".config" / "opencode"
+            self.assertTrue((opencode / "skills" / "ai-cross-mem" / "scripts" / "save_memory.py").is_file())
+            self.assertTrue((opencode / "AGENTS.md").is_file())
+            updated_agents = (opencode / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("# User instructions\nkeep this", updated_agents)
+            self.assertIn("synonyms or", updated_agents)
+            self.assertNotIn("old managed text", updated_agents)
+            run_checked(command, cwd=ROOT, env=env)
+            self.assertEqual(
+                (opencode / "AGENTS.md").read_text(encoding="utf-8"), updated_agents
+            )
+            self.assertFalse((home_path / ".claude").exists())
+            self.assertFalse((home_path / ".codeium").exists())
+            self.assertTrue((home_path / "Documents" / "ai-cross-mem").is_dir())
+
+            uninstall.install_state.home_directory = lambda: home_path
+            uninstall.install_state.state_directory = lambda: (
+                home_path / "AppData" / "Local" / "ai-cross-mem"
+                if platform.system() == "Windows"
+                else home_path / "Library" / "Application Support" / "ai-cross-mem"
+            )
+            uninstall.uninstall()
+            self.assertFalse((opencode / "skills" / "ai-cross-mem" / "scripts" / "save_memory.py").exists())
+            restored_agents = (opencode / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("# User instructions\nkeep this", restored_agents)
+            self.assertTrue((home_path / "Documents" / "ai-cross-mem").is_dir())
+
+    @unittest.skipUnless(platform.system() in ("Windows", "Darwin"), "Windows/macOS integration test")
+    def test_copilot_only_installs_its_personal_skill_and_uninstalls_independently(self):
+        import uninstall
+
+        with tempfile.TemporaryDirectory() as home:
+            home_path = Path(home)
+            env = os.environ.copy()
+            env["USERPROFILE"] = home
+            env["HOME"] = home
+            if platform.system() == "Windows":
+                env["LOCALAPPDATA"] = str(home_path / "AppData" / "Local")
+                powershell = os.environ.get("WINDIR", r"C:\Windows") + (
+                    r"\System32\WindowsPowerShell\v1.0\powershell.exe"
+                )
+                command = [
+                    powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(ROOT / "install.ps1"), "-Integration", "Copilot",
+                ]
+            else:
+                command = ["bash", str(ROOT / "install.sh"), "copilot"]
+            run_checked(command, cwd=ROOT, env=env)
+
+            skill = home_path / ".copilot" / "skills" / "ai-cross-mem"
+            instructions = (
+                home_path / ".copilot" / "instructions" /
+                "ai-cross-mem.instructions.md"
+            )
+            self.assertTrue((skill / "SKILL.md").is_file())
+            self.assertTrue((skill / "scripts" / "save_memory.py").is_file())
+            self.assertTrue(instructions.is_file())
+            self.assertFalse((home_path / ".claude").exists())
+            self.assertFalse((home_path / ".config" / "opencode").exists())
+
+            uninstall.install_state.home_directory = lambda: home_path
+            uninstall.install_state.state_directory = lambda: (
+                home_path / "AppData" / "Local" / "ai-cross-mem"
+                if platform.system() == "Windows"
+                else home_path / "Library" / "Application Support" / "ai-cross-mem"
+            )
+            uninstall.uninstall()
+            self.assertFalse((skill / "scripts" / "save_memory.py").exists())
+            self.assertFalse(instructions.exists())
+            self.assertTrue((home_path / "Documents" / "ai-cross-mem").is_dir())
+
+    @unittest.skipUnless(platform.system() in ("Windows", "Darwin"), "Windows/macOS integration test")
+    def test_antigravity_only_installs_ide_and_cli_skills_and_uninstalls_independently(self):
+        import uninstall
+
+        with tempfile.TemporaryDirectory() as home:
+            home_path = Path(home)
+            env = os.environ.copy()
+            env["USERPROFILE"] = home
+            env["HOME"] = home
+            if platform.system() == "Windows":
+                env["LOCALAPPDATA"] = str(home_path / "AppData" / "Local")
+                powershell = os.environ.get("WINDIR", r"C:\Windows") + (
+                    r"\System32\WindowsPowerShell\v1.0\powershell.exe"
+                )
+                command = [
+                    powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(ROOT / "install.ps1"), "-Integration", "Antigravity",
+                ]
+            else:
+                command = ["bash", str(ROOT / "install.sh"), "antigravity"]
+            run_checked(command, cwd=ROOT, env=env)
+
+            app_skill = (
+                home_path / ".gemini" / "config" / "skills" / "ai-cross-mem"
+            )
+            cli_skill = (
+                home_path / ".gemini" / "antigravity-cli" / "skills" / "ai-cross-mem"
+            )
+            agents = home_path / ".gemini" / "AGENTS.md"
+            self.assertTrue((app_skill / "SKILL.md").is_file())
+            self.assertTrue((cli_skill / "scripts" / "save_memory.py").is_file())
+            self.assertTrue(agents.is_file())
+            self.assertFalse((home_path / ".claude").exists())
+            self.assertFalse((home_path / ".copilot").exists())
+
+            uninstall.install_state.home_directory = lambda: home_path
+            uninstall.install_state.state_directory = lambda: (
+                home_path / "AppData" / "Local" / "ai-cross-mem"
+                if platform.system() == "Windows"
+                else home_path / "Library" / "Application Support" / "ai-cross-mem"
+            )
+            uninstall.uninstall()
+            self.assertFalse((app_skill / "SKILL.md").exists())
+            self.assertFalse((cli_skill / "scripts" / "save_memory.py").exists())
+            self.assertFalse(agents.exists())
+            self.assertTrue((home_path / "Documents" / "ai-cross-mem").is_dir())
+
+    @unittest.skipUnless(platform.system() in ("Windows", "Darwin"), "Windows/macOS integration test")
+    def test_gemini_cli_only_installs_its_skill_and_global_context_independently(self):
+        import uninstall
+
+        with tempfile.TemporaryDirectory() as home:
+            home_path = Path(home)
+            env = os.environ.copy()
+            env["USERPROFILE"] = home
+            env["HOME"] = home
+            if platform.system() == "Windows":
+                env["LOCALAPPDATA"] = str(home_path / "AppData" / "Local")
+                powershell = os.environ.get("WINDIR", r"C:\Windows") + (
+                    r"\System32\WindowsPowerShell\v1.0\powershell.exe"
+                )
+                command = [
+                    powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(ROOT / "install.ps1"), "-Integration", "GeminiCLI",
+                ]
+            else:
+                command = ["bash", str(ROOT / "install.sh"), "gemini-cli"]
+            run_checked(command, cwd=ROOT, env=env)
+
+            skill = home_path / ".gemini" / "skills" / "ai-cross-mem"
+            context = home_path / ".gemini" / "GEMINI.md"
+            self.assertTrue((skill / "SKILL.md").is_file())
+            self.assertTrue((skill / "scripts" / "search_memory.py").is_file())
+            self.assertTrue(context.is_file())
+            self.assertFalse((home_path / ".gemini" / "AGENTS.md").exists())
+            self.assertFalse((home_path / ".claude").exists())
+
+            uninstall.install_state.home_directory = lambda: home_path
+            uninstall.install_state.state_directory = lambda: (
+                home_path / "AppData" / "Local" / "ai-cross-mem"
+                if platform.system() == "Windows"
+                else home_path / "Library" / "Application Support" / "ai-cross-mem"
+            )
+            uninstall.uninstall()
+            self.assertFalse((skill / "SKILL.md").exists())
+            self.assertFalse(context.exists())
+            self.assertTrue((home_path / "Documents" / "ai-cross-mem").is_dir())
+
+    @unittest.skipUnless(platform.system() in ("Windows", "Darwin"), "Windows/macOS integration test")
+    def test_codex_cursor_and_kiro_install_and_uninstall_independently(self):
+        import uninstall
+
+        destinations = {
+            "Codex": (".agents/skills/ai-cross-mem", ".codex/AGENTS.md"),
+            "Cursor": (".cursor/skills/ai-cross-mem", None),
+            "Kiro": (".kiro/skills/ai-cross-mem", ".kiro/steering/AGENTS.md"),
+        }
+        for integration, (skill_relative, context_relative) in destinations.items():
+            with self.subTest(integration=integration), tempfile.TemporaryDirectory() as home:
+                home_path = Path(home)
+                env = os.environ.copy()
+                env["USERPROFILE"] = home
+                env["HOME"] = home
+                if platform.system() == "Windows":
+                    env["LOCALAPPDATA"] = str(home_path / "AppData" / "Local")
+                    powershell = os.environ.get("WINDIR", r"C:\Windows") + (
+                        r"\System32\WindowsPowerShell\v1.0\powershell.exe"
+                    )
+                    command = [
+                        powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                        str(ROOT / "install.ps1"), "-Integration", integration,
+                    ]
+                else:
+                    command = ["bash", str(ROOT / "install.sh"), integration.lower()]
+                run_checked(command, cwd=ROOT, env=env)
+
+                skill = home_path / Path(skill_relative)
+                context = home_path / Path(context_relative) if context_relative else None
+                self.assertTrue((skill / "SKILL.md").is_file())
+                self.assertTrue((skill / "scripts" / "search_memory.py").is_file())
+                if context is not None:
+                    self.assertTrue(context.is_file())
+                self.assertFalse((home_path / ".claude").exists())
+
+                uninstall.install_state.home_directory = lambda: home_path
+                uninstall.install_state.state_directory = lambda: (
+                    home_path / "AppData" / "Local" / "ai-cross-mem"
+                    if platform.system() == "Windows"
+                    else home_path / "Library" / "Application Support" / "ai-cross-mem"
+                )
+                uninstall.uninstall()
+                self.assertFalse((skill / "SKILL.md").exists())
+                if context is not None:
+                    self.assertFalse(context.exists())
+                self.assertTrue((home_path / "Documents" / "ai-cross-mem").is_dir())
 
 
 if __name__ == "__main__":

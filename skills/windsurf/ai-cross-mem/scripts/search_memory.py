@@ -26,7 +26,7 @@ from utils import (
     get_project_name,
     get_memory_dir,
     parse_memory,
-    search_text
+    score_text,
 )
 
 
@@ -64,14 +64,10 @@ def search_in_project(project, query, limit=5, memory_type=None):
         if memory_type and frontmatter.get('type', '') != memory_type:
             continue
 
-        # Search the title
         title = frontmatter.get('title', '')
-        title_match = query.lower() in title.lower()
-
-        # Search the content
-        content_match, matching_lines = search_text(query, content)
-
-        if title_match or content_match:
+        content_score, matching_lines = score_text(query, content)
+        title_score, _ = score_text(query, title)
+        if content_score > 0:
             # Build snippet
             if matching_lines:
                 snippet_lines = matching_lines[:3]  # First 3 matching lines
@@ -90,7 +86,7 @@ def search_in_project(project, query, limit=5, memory_type=None):
                 'type': frontmatter.get('type', ''),
                 'status': frontmatter.get('status', ''),
                 'snippet': snippet,
-                'relevance': 2 if title_match else 1  # Higher relevance for title matches
+                'relevance': content_score + title_score * 0.05
             }
 
             results.append(result)
@@ -171,7 +167,7 @@ Examples:
     parser.add_argument(
         '--all-projects',
         action='store_true',
-        help='Search all projects (use ONLY when the user explicitly asks)'
+        help='Search all projects for relevant shared memories'
     )
 
     parser.add_argument(

@@ -53,7 +53,8 @@ Every memory must have:
 
 ## Rules
 
-- Searches ONLY in current project by default
+- Search all shared projects when prior context or saved preferences may be relevant.
+- Select memories by the action and What/Why content, not title alone, and apply relevant saved instructions.
 - Always show user what was found/saved
 - Don't save sensitive information (credentials, API keys)
 
