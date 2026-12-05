@@ -105,6 +105,36 @@ append_config() {
     say "Configured: $destination"
 }
 
+update_managed_config() {
+    local source="$1" destination="$2" marker="$3"
+    [[ -f "$source" ]] || fail "Configuration source is missing: $source"
+    if [[ ! -f "$destination" ]] || ! grep -Fq '<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->' "$destination"; then
+        append_config "$source" "$destination" "$marker"
+        return
+    fi
+    if ! python3 - "$source" "$destination" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+source_path, destination_path = map(Path, sys.argv[1:])
+start = "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->"
+end = "<!-- END AI-CROSS-MEM MANAGED BLOCK -->"
+source = source_path.read_text(encoding="utf-8").rstrip("\n")
+replacement = "{}\n{}\n{}".format(start, source, end)
+destination = destination_path.read_text(encoding="utf-8")
+pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.DOTALL)
+updated, count = pattern.subn(lambda _: replacement, destination, count=1)
+if count != 1:
+    raise SystemExit("Could not find a complete ai-cross-mem managed block.")
+destination_path.write_text(updated, encoding="utf-8")
+PY
+    then
+        fail "Could not update managed configuration: $destination"
+    fi
+    say "Updated managed configuration: $destination"
+}
+
 if [[ "$integration" == "claude" || "$integration" == "both" ]]; then
     append_config "$project_root/config/claude/AGENTS.md" "$claude_dir/AGENTS.md" "ai-cross-mem: Shared Memory System"
     append_config "$project_root/config/claude/CLAUDE.md" "$claude_dir/CLAUDE.md" "ai-cross-mem: Shared Memory System"
@@ -126,7 +156,7 @@ fi
 if [[ "$integration" == "opencode" ]]; then
     mkdir -p "$opencode_skill"
     copy_skill "$project_root/skills/opencode/ai-cross-mem" "$opencode_skill"
-    append_config "$project_root/config/opencode/AGENTS.md" "$opencode_dir/AGENTS.md" "ai-cross-mem: Shared Memory System"
+    update_managed_config "$project_root/config/opencode/AGENTS.md" "$opencode_dir/AGENTS.md" "ai-cross-mem: Shared Memory System"
 fi
 
 if [[ "$integration" == "copilot" ]]; then

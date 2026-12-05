@@ -7,6 +7,7 @@
 - Retrieval is on demand. Agents are instructed to search across projects when prior context may be relevant, rank by memory content/action rather than title alone, and apply relevant instructions.
 - Search normalizes common plurals and multilingual aliases, including conversational English/Spanish requests. Skills instruct agents to retry with concise topic/action terms, synonyms/translations, or separate queries before reporting no match.
 - Installers are platform-specific (`install.ps1` for Windows and `install.sh` for macOS) and install only selected integrations. They preserve user configuration and memories; install ownership and backups support safe updates and uninstall.
+- OpenCode's installers refresh an existing delimited `AGENTS.md` managed block on both platforms without replacing surrounding user instructions; regression tests cover repeat installation and preservation.
 - `TODO.md` is the project task list. Completed items acm-1 through acm-3 describe the installer lifecycle, standalone Claude/Windsurf support, and Release 3 integration/search work. acm-4 and acm-5 remain future work.
 
 ## Installer compatibility

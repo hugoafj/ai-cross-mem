@@ -100,7 +100,7 @@ only the selected integration(s):
 10. Kiro installs a user skill in `~/.kiro/skills/ai-cross-mem/` and global guidance in `~/.kiro/steering/AGENTS.md`.
 11. Choosing one integration does not install or configure the others. OpenCode currently has no configured hook.
 
-**Important**: Installers preserve user configuration and update only ai-cross-mem-managed sections where supported. They exclude Python bytecode/cache artifacts from copied skills and never delete or overwrite saved memories.
+**Important**: Installers preserve user configuration and update only ai-cross-mem-managed sections where supported. OpenCode's Windows and macOS installers refresh the managed instructions on repeat installs. They exclude Python bytecode/cache artifacts from copied skills and never delete or overwrite saved memories.
 
 ## Usage
 

@@ -20,6 +20,7 @@ Release 3 objectives are complete. Keep the remaining follow-up items visible fo
   - [x] acm-3.9: make Codex recall instructions mandatory and use PowerShell-compatible commands
   - [x] acm-3.10: match natural Spanish GitHub-workflow recall queries against saved Git workflow memories across all IDE skills
   - [x] acm-3.11: enable and test multilingual conversational memory recall, retries, and correct ranking across all integrations
+  - [x] acm-3.12: keep OpenCode managed instructions up to date on Windows and macOS without replacing user configuration
 - [ ] acm-4: make sure we have a mechanism to update memories, if an already created memory changes, it needs to be updated
 - [ ] acm-5: every 15 minutes, if there isn't an update on the agent memories, the agent should ask itself if there's something that it should save as a memory update
 
