@@ -21,8 +21,15 @@ Release 3 objectives are complete. Keep the remaining follow-up items visible fo
   - [x] acm-3.10: match natural Spanish GitHub-workflow recall queries against saved Git workflow memories across all IDE skills
   - [x] acm-3.11: enable and test multilingual conversational memory recall, retries, and correct ranking across all integrations
   - [x] acm-3.12: keep OpenCode managed instructions up to date on Windows and macOS without replacing user configuration
-- [ ] acm-4: make sure we have a mechanism to update memories, if an already created memory changes, it needs to be updated
-- [ ] acm-5: every 15 minutes, if there isn't an update on the agent memories, the agent should ask itself if there's something that it should save as a memory update
+- [ ] acm-4: build a zero-clone installer and Textual TUI for ai-cross-mem, distributed through GitHub Releases (no PyPI)
+  - pyproject.toml (src layout) with `ai-cross-mem` and `ai-cm` entry points
+  - Typer CLI: install, update, uninstall, doctor, status, search; no arguments launches the TUI
+  - Textual TUI: add/remove IDEs, list projects, open a project's memories, list and search memories
+  - install.sh / install.ps1 bootstrappers: `curl -LsSf ... | sh`, SHA256 verification, version pinning, then pipx install of the release wheel
+  - release workflow: build wheel, sdist and checksums.txt, attach to the GitHub Release
+  - bundle skills/, hooks/ and config/ as package data
+- [ ] acm-5: make sure we have a mechanism to update memories, if an already created memory changes, it needs to be updated
+- [ ] acm-6: every 15 minutes, if there isn't an update on the agent memories, the agent should ask itself if there's something that it should save as a memory update
 
 ## Medium Priority
 
