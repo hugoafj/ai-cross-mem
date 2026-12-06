@@ -26,7 +26,7 @@ Release 3 objectives are complete. Keep the remaining follow-up items visible fo
   - Typer CLI: install, update, uninstall, doctor, status, search; no arguments launches the TUI
   - Textual TUI: add/remove IDEs, list projects, open a project's memories, list and search memories
   - install.sh / install.ps1 bootstrappers: `curl -LsSf ... | sh`, SHA256 verification, version pinning, then pipx install of the release wheel
-  - release workflow: build wheel, sdist and checksums.txt, attach to the GitHub Release
+  - release workflow: use **release-please** for automated versioning, conventional commits enforcement, changelog generation, and GitHub Release creation with wheel/sdist/checksums.txt assets
   - bundle skills/, hooks/ and config/ as package data
 - [ ] acm-5: make sure we have a mechanism to update memories, if an already created memory changes, it needs to be updated
 - [ ] acm-6: every 15 minutes, if there isn't an update on the agent memories, the agent should ask itself if there's something that it should save as a memory update
