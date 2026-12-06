@@ -158,6 +158,22 @@ def source_files(project_root):
          install_state.home_directory() / ".claude" / "skills" / "ai-cross-mem"),
         (project_root / "skills" / "windsurf" / "ai-cross-mem",
          install_state.home_directory() / ".codeium" / "windsurf" / "skills" / "ai-cross-mem"),
+        (project_root / "skills" / "opencode" / "ai-cross-mem",
+         install_state.home_directory() / ".config" / "opencode" / "skills" / "ai-cross-mem"),
+        (project_root / "skills" / "copilot" / "ai-cross-mem",
+         install_state.home_directory() / ".copilot" / "skills" / "ai-cross-mem"),
+        (project_root / "skills" / "antigravity" / "ai-cross-mem",
+         install_state.home_directory() / ".gemini" / "config" / "skills" / "ai-cross-mem"),
+        (project_root / "skills" / "antigravity" / "ai-cross-mem",
+         install_state.home_directory() / ".gemini" / "antigravity-cli" / "skills" / "ai-cross-mem"),
+        (project_root / "skills" / "gemini-cli" / "ai-cross-mem",
+         install_state.home_directory() / ".gemini" / "skills" / "ai-cross-mem"),
+        (project_root / "skills" / "codex" / "ai-cross-mem",
+         install_state.home_directory() / ".agents" / "skills" / "ai-cross-mem"),
+        (project_root / "skills" / "cursor" / "ai-cross-mem",
+         install_state.home_directory() / ".cursor" / "skills" / "ai-cross-mem"),
+        (project_root / "skills" / "kiro" / "ai-cross-mem",
+         install_state.home_directory() / ".kiro" / "skills" / "ai-cross-mem"),
     )
     for source_root, target_root in mappings:
         if source_root.is_dir():
@@ -170,6 +186,26 @@ def source_files(project_root):
             install_state.home_directory() / ".claude" / "skills" / "ai-cross-mem" /
             "hooks" / "check_memory.py"
         ] = hook
+    copilot_instructions = project_root / "config" / "copilot" / "ai-cross-mem.instructions.md"
+    if copilot_instructions.is_file():
+        result[
+            install_state.home_directory() / ".copilot" / "instructions" /
+            "ai-cross-mem.instructions.md"
+        ] = copilot_instructions
+    antigravity_agents = project_root / "config" / "antigravity" / "AGENTS.md"
+    if antigravity_agents.is_file():
+        result[
+            install_state.home_directory() / ".gemini" / "AGENTS.md"
+        ] = antigravity_agents
+    gemini_context = project_root / "config" / "gemini-cli" / "GEMINI.md"
+    if gemini_context.is_file():
+        result[install_state.home_directory() / ".gemini" / "GEMINI.md"] = gemini_context
+    codex_context = project_root / "config" / "codex" / "AGENTS.md"
+    if codex_context.is_file():
+        result[install_state.home_directory() / ".codex" / "AGENTS.md"] = codex_context
+    kiro_context = project_root / "config" / "kiro" / "AGENTS.md"
+    if kiro_context.is_file():
+        result[install_state.home_directory() / ".kiro" / "steering" / "AGENTS.md"] = kiro_context
     return result
 
 
@@ -277,6 +313,32 @@ def uninstall(delete_memories=False):
     owned_paths = [str(name).replace("\\", "/").lower() for name in items]
     has_claude = not has_manifest or any("/.claude/" in name for name in owned_paths)
     has_windsurf = not has_manifest or any("/.codeium/windsurf/" in name for name in owned_paths)
+    has_opencode = not has_manifest or any("/.config/opencode/" in name for name in owned_paths)
+    has_copilot = not has_manifest or any("/.copilot/skills/ai-cross-mem/" in name for name in owned_paths)
+    has_antigravity = not has_manifest or any(
+        "/.gemini/config/skills/ai-cross-mem/" in name
+        or "/.gemini/antigravity-cli/skills/ai-cross-mem/" in name
+        or "/.gemini/agents.md" in name
+        for name in owned_paths
+    )
+    has_gemini_cli = not has_manifest or any(
+        "/.gemini/skills/ai-cross-mem/" in name
+        or "/.gemini/gemini.md" in name
+        for name in owned_paths
+    )
+    has_codex = not has_manifest or any(
+        "/.agents/skills/ai-cross-mem/" in name or "/.codex/agents.md" in name
+        for name in owned_paths
+    )
+    has_cursor = not has_manifest or any(
+        "/.cursor/skills/ai-cross-mem/" in name
+        for name in owned_paths
+    )
+    has_kiro = not has_manifest or any(
+        "/.kiro/skills/ai-cross-mem/" in name
+        or "/.kiro/steering/agents.md" in name
+        for name in owned_paths
+    )
     if has_claude:
         remove_hooks(settings, manifest.get("hooks", []), allow_legacy=not has_manifest)
 
@@ -286,6 +348,16 @@ def uninstall(delete_memories=False):
         config_paths.extend([home / ".claude" / "AGENTS.md", home / ".claude" / "CLAUDE.md"])
     if has_windsurf:
         config_paths.append(home / ".codeium" / "windsurf" / "AGENTS.md")
+    if has_opencode:
+        config_paths.append(home / ".config" / "opencode" / "AGENTS.md")
+    if has_antigravity:
+        config_paths.append(home / ".gemini" / "AGENTS.md")
+    if has_gemini_cli:
+        config_paths.append(home / ".gemini" / "GEMINI.md")
+    if has_codex:
+        config_paths.append(home / ".codex" / "AGENTS.md")
+    if has_kiro:
+        config_paths.append(home / ".kiro" / "steering" / "AGENTS.md")
     settings_resolved = str(settings.resolve()).casefold()
     config_resolved = {str(path.resolve()).casefold() for path in config_paths}
     processed_config = set()
@@ -310,6 +382,27 @@ def uninstall(delete_memories=False):
     if has_windsurf:
         strip_empty_directories(managed_roots[1])
         strip_empty_directories(managed_roots[2])
+    if has_opencode:
+        strip_empty_directories(managed_roots[7])
+        strip_empty_directories(managed_roots[8])
+    if has_copilot:
+        strip_empty_directories(home / ".copilot" / "skills" / "ai-cross-mem")
+        strip_empty_directories(home / ".copilot" / "instructions")
+    if has_antigravity:
+        strip_empty_directories(
+            home / ".gemini" / "config" / "skills" / "ai-cross-mem"
+        )
+        strip_empty_directories(
+            home / ".gemini" / "antigravity-cli" / "skills" / "ai-cross-mem"
+        )
+    if has_gemini_cli:
+        strip_empty_directories(home / ".gemini" / "skills" / "ai-cross-mem")
+    if has_codex:
+        strip_empty_directories(home / ".agents" / "skills" / "ai-cross-mem")
+    if has_cursor:
+        strip_empty_directories(home / ".cursor" / "skills" / "ai-cross-mem")
+    if has_kiro:
+        strip_empty_directories(home / ".kiro" / "skills" / "ai-cross-mem")
 
     memories = memory_directory()
     if delete_memories and memories.exists():

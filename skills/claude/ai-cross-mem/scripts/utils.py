@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """
 Shared utilities for ai-cross-mem.
 Functions to detect the project, validate memories and search text.
@@ -7,6 +7,7 @@ Functions to detect the project, validate memories and search text.
 import os
 import sys
 import re
+import unicodedata
 from pathlib import Path
 from datetime import datetime
 
@@ -159,32 +160,158 @@ def parse_memory(file_path):
     }
 
 
-def search_text(query, text):
-    """
-    Simple case-insensitive text search.
+def _normalize_search_word(word):
+    word = ''.join(
+        char for char in unicodedata.normalize('NFKD', word)
+        if not unicodedata.combining(char)
+    ).lower()
+    if word == 'branches':
+        return 'branch'
+    if word == 'prs':
+        return 'pr'
+    if len(word) > 4 and word.endswith('ies'):
+        return word[:-3] + 'y'
+    if len(word) > 4 and word.endswith('ces'):
+        return word[:-3] + 'z'
+    if len(word) > 3 and word.endswith('s'):
+        return word[:-1]
+    return word
 
-    Args:
-        query (str): Text to search for
-        text (str): Text to search in
 
-    Returns:
-        tuple: (bool, list) - (found, list of matching lines)
-    """
-    query_lower = query.lower()
-    text_lower = text.lower()
+_SEARCH_STOP_WORDS = {
+    'a', 'al', 'algo', 'como', 'con', 'cual', 'cuando', 'de', 'del',
+    'dime', 'el', 'en', 'es', 'esta', 'este', 'fue', 'ha', 'hace',
+    'haces', 'hay', 'la', 'las', 'lo', 'los', 'me', 'mi', 'mis',
+    'mismo', 'muy', 'no', 'o', 'para', 'por', 'que', 'recuerdas',
+    'recuerdame', 'app', 'ai', 'cross', 'mem',
+    'segun', 'si', 'sobre', 'te', 'tengo', 'tienes', 'un', 'una',
+    'unas', 'uno', 'unos', 'y', 'ya', 'hara', 'haras', 'mando',
+    'mandas', 'memoria', 'compartida', 'memorie', 'shared', 'what',
+    'when', 'should', 'if', 'do', 'does', 'did', 'would', 'could',
+    'can', 'the', 'to', 'of', 'in', 'on', 'for', 'with', 'you', 'i',
+    'my', 'your', 'is', 'are', 'was', 'were', 'be', 'it',
+    'remember', 'remind', 'recall', 'tell', 'again', 'our', 'we',
+    'about', 'from', 'which', 'were', 'had', 'has', 'have', 'been',
+    'agreed', 'decided', 'habiamos', 'acordamos', 'acordado',
+    'decidimos', 'dijimos', 'era', 'eran', 'app', 'ai', 'cross', 'mem',
+    'recuerdame', 'did', 'does', 'do', 'was', 'were', 'is', 'are',
+    'what', 'when', 'where', 'who', 'how', 'why', 'tell', 'show',
+    'me', 'us', 'our', 'your', 'the', 'a', 'an', 'and', 'or', 'of',
+    'to', 'for', 'with', 'in', 'on', 'at', 'by', 'from', 'their',
+    'they', 'we', 'i', 'my', 'this', 'that', 'these', 'those',
+    'please', 'can', 'could', 'would', 'should', 'again', 'last',
+    'previous', 'earlier', 'before', 'mentioned', 'talked', 'discussed',
+    'said', 'asked', 'saved', 'remembered', 'recall', 'remind',
+    'cual', 'que', 'como', 'cuando', 'donde', 'quien', 'por', 'para',
+    'del', 'las', 'los', 'una', 'uno', 'unos', 'unas', 'fue', 'era',
+    'habia', 'hemos', 'hicimos', 'dijiste', 'dijimos', 'mencionaste',
+    'hablamos', 'comentamos', 'acordamos', 'recuerdas', 'recuerdame',
+    'puedes', 'podrias', 'dime', 'cuentame', 'muestra', 'busca',
+    'quedamos', 'quedado', 'habiamos',
+    'say', 'said', 'new', 'use', 'so', 'don', 't', 'which', 'should',
+}
 
-    if query_lower not in text_lower:
-        return False, []
+_SEARCH_SYNONYMS = {
+    'github': {'git'},
+    'git': {'github'},
+    'workflow': {'process', 'procedure', 'steps', 'flujo', 'proceso', 'pasos', 'procedimiento'},
+    'process': {'workflow', 'procedure', 'steps', 'flujo', 'proceso', 'pasos'},
+    'procedure': {'workflow', 'process', 'steps', 'flujo', 'proceso', 'pasos'},
+    'flujo': {'workflow', 'process', 'procedure', 'proceso', 'pasos', 'procedimiento'},
+    'paso': {'step', 'workflow', 'process', 'procedure', 'flujo', 'proceso'},
+    'step': {'paso', 'workflow', 'process', 'procedure', 'flujo', 'proceso'},
+    'rule': {'rules', 'regla', 'norma', 'standard', 'convention'},
+    'regla': {'rule', 'rules', 'norma', 'standard', 'convention'},
+    'norma': {'rule', 'rules', 'regla', 'standard', 'convention'},
+    'branch': {'rama', 'ramificacion'},
+    'rama': {'branch', 'branches', 'ramificacion'},
+    'commit': {'commits', 'committed', 'committing', 'commitear'},
+    'pull': {'request', 'requests', 'pr', 'merge'},
+    'request': {'pull', 'pr', 'merge'},
+    'release': {'releases', 'version', 'publish', 'deploy'},
+    'workflow': {'process', 'procedure', 'steps', 'flujo', 'proceso', 'pasos', 'procedimiento'},
+    'decision': {'decide', 'decided', 'decisions', 'acuerdo', 'decision'},
+    'preference': {'prefer', 'preferences', 'preferencia', 'preferencias'},
+    'problem': {'issue', 'bug', 'error', 'problema', 'fallo'},
+    'solved': {'fixed', 'resolved', 'solution', 'resuelto', 'solucion'},
+    'instalar': {'install', 'installation', 'setup', 'configurar'},
+    'install': {'instalar', 'installation', 'setup', 'configurar'},
+    'pr': {'pull', 'request', 'merge', 'github'},
+    'launch': {'release', 'publish', 'deploy', 'version'},
+    'launching': {'release', 'publish', 'deploy', 'version'},
+    'respond': {'reply', 'answer', 'response', 'responder', 'contestar'},
+    'response': {'reply', 'answer', 'respond', 'responder', 'contestar'},
+    'answer': {'reply', 'respond', 'response', 'responder', 'contestar'},
+    'database': {'sqlite', 'index', 'storage', 'datastore'},
+    'simultaneous': {'concurrent', 'parallel'},
+    'simultaneou': {'concurrent', 'parallel'},
+    'overwrite': {'overwriting', 'clobber', 'replace'},
+    'overwriting': {'overwrite', 'clobber', 'replace'},
+    'choose': {'chose', 'chosen', 'select', 'selected', 'decision'},
+    'chose': {'choose', 'chosen', 'select', 'selected', 'decision'},
+    'subir': {'upload', 'publish', 'deploy', 'push', 'release'},
+    'cambio': {'change', 'changes', 'commit', 'commits', 'pull', 'request'},
+    'publicar': {'publish', 'release', 'deploy', 'upload'},
+    'publicacion': {'publish', 'release', 'deploy'},
+    'version': {'release', 'publish', 'deploy'},
+    'carita': {'cara', 'rostro', 'emoji', 'emoticon', 'smiley', 'face'},
+    'cara': {'carita', 'rostro', 'emoji', 'emoticon', 'smiley', 'face'},
+    'emoji': {'carita', 'cara', 'rostro', 'emoticon', 'smiley', 'face'},
+    'feliz': {'sonriente', 'sonreir', 'sonrie', 'happy', 'smile', 'smiling'},
+    'sonriente': {'feliz', 'sonreir', 'sonrie', 'happy', 'smile', 'smiling'},
+    'happy': {'feliz', 'sonriente', 'smile', 'smiling'},
+    'smiley': {'carita', 'cara', 'emoji', 'feliz', 'happy', 'smile'},
+    'smile': {'carita', 'cara', 'emoji', 'feliz', 'happy', 'smiley'},
+    'responder': {'responde', 'contestar', 'contesta', 'reply', 'answer'},
+    'responde': {'responder', 'contestar', 'contesta', 'reply', 'answer'},
+    'contestar': {'responder', 'responde', 'contesta', 'reply', 'answer'},
+    'contesta': {'responder', 'responde', 'contestar', 'reply', 'answer'},
+    'saludar': {'saludo', 'hola', 'greet', 'greeting'},
+    'greet': {'saludar', 'saludo', 'hola', 'greeting'},
+}
 
-    # Find the lines that contain the query
-    lines = text.split('\n')
+
+def _search_terms(text):
+    text = re.sub(r'(?::|;|=)-?[)dD]', ' smiley ', text)
+    for emoji in ('😊', '🙂', '😃', '😄', '😁', '😀'):
+        text = text.replace(emoji, ' smiley ')
+    terms = {
+        _normalize_search_word(word)
+        for word in re.findall(r'[A-Za-zÀ-ÿ0-9]+', text)
+    }
+    return {term for term in terms if term and term not in _SEARCH_STOP_WORDS}
+
+
+def score_text(query, text):
+    """Return lexical/synonym coverage and matching lines, independent of titles."""
+    query_terms = _search_terms(query)
+    if not query_terms:
+        return 0.0, []
+
+    text_terms = _search_terms(text)
+    matched_terms = {
+        term for term in query_terms
+        if ({term} | _SEARCH_SYNONYMS.get(term, set())) & text_terms
+    }
+    score = len(matched_terms) / float(len(query_terms))
+    if score < 0.20:
+        return 0.0, []
+
     matching_lines = []
+    for index, line in enumerate(text.split('\n')):
+        line_terms = _search_terms(line)
+        if any(
+            ({term} | _SEARCH_SYNONYMS.get(term, set())) & line_terms
+            for term in matched_terms
+        ):
+            matching_lines.append((index + 1, line.strip()))
+    return score, matching_lines
 
-    for i, line in enumerate(lines):
-        if query_lower in line.lower():
-            matching_lines.append((i + 1, line.strip()))
 
-    return True, matching_lines
+def search_text(query, text):
+    """Return whether content is relevant to a query and the matching lines."""
+    score, matching_lines = score_text(query, text)
+    return score > 0, matching_lines
 
 
 def create_slug(title):

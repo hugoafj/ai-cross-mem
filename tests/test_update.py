@@ -41,6 +41,91 @@ class UpdateTests(unittest.TestCase):
             with mock.patch.object(update, "install_manifest_path", return_value=manifest):
                 self.assertEqual(update._installed_integrations(), "windsurf")
 
+    def test_update_selection_includes_opencode_and_multiple_integrations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            manifest.write_text(
+                json.dumps({"items": {
+                    "C:/Users/example/.config/opencode/AGENTS.md": {},
+                    "C:/Users/example/.claude/skills/ai-cross-mem/SKILL.md": {},
+                }}),
+                encoding="utf-8",
+            )
+            with mock.patch.object(update, "install_manifest_path", return_value=manifest):
+                self.assertEqual(update._installed_integrations(), "claude,opencode")
+
+    def test_update_selection_detects_copilot_personal_skill(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            manifest.write_text(
+                json.dumps({"items": {
+                    "C:/Users/example/.copilot/skills/ai-cross-mem/SKILL.md": {},
+                }}),
+                encoding="utf-8",
+            )
+            with mock.patch.object(update, "install_manifest_path", return_value=manifest):
+                self.assertEqual(update._installed_integrations(), "copilot")
+
+    def test_update_selection_detects_antigravity_app_and_cli_skills(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            manifest.write_text(
+                json.dumps({"items": {
+                    "C:/Users/example/.gemini/config/skills/ai-cross-mem/SKILL.md": {},
+                    "C:/Users/example/.gemini/antigravity-cli/skills/ai-cross-mem/SKILL.md": {},
+                }}),
+                encoding="utf-8",
+            )
+            with mock.patch.object(update, "install_manifest_path", return_value=manifest):
+                self.assertEqual(update._installed_integrations(), "antigravity")
+
+    def test_update_selection_detects_gemini_cli_skill(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            manifest.write_text(
+                json.dumps({"items": {
+                    "C:/Users/example/.gemini/skills/ai-cross-mem/SKILL.md": {},
+                    "C:/Users/example/.gemini/GEMINI.md": {},
+                }}),
+                encoding="utf-8",
+            )
+            with mock.patch.object(update, "install_manifest_path", return_value=manifest):
+                self.assertEqual(update._installed_integrations(), "gemini-cli")
+
+    def test_update_selection_detects_codex_cursor_and_kiro_skills(self):
+        for integration, entries in {
+            "codex": ["C:/Users/example/.agents/skills/ai-cross-mem/SKILL.md"],
+            "cursor": ["C:/Users/example/.cursor/skills/ai-cross-mem/SKILL.md"],
+            "kiro": ["C:/Users/example/.kiro/skills/ai-cross-mem/SKILL.md"],
+        }.items():
+            with self.subTest(integration=integration), tempfile.TemporaryDirectory() as directory:
+                manifest = Path(directory) / "manifest.json"
+                manifest.write_text(
+                    json.dumps({"items": {path: {} for path in entries}}),
+                    encoding="utf-8",
+                )
+                with mock.patch.object(update, "install_manifest_path", return_value=manifest):
+                    self.assertEqual(update._installed_integrations(), integration)
+
+    def test_update_runs_installer_for_each_selected_integration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            with mock.patch.object(update.platform, "system", return_value="Darwin"), \
+                    mock.patch.object(update.subprocess, "run") as run:
+                update._run_installer(source, "claude,opencode")
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0].args[0][-1], "claude")
+            self.assertEqual(run.call_args_list[1].args[0][-1], "opencode")
+
+    def test_windows_updater_uses_valid_gemini_cli_integration_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            with mock.patch.object(update.platform, "system", return_value="Windows"), \
+                    mock.patch.object(update.subprocess, "run") as run:
+                update._run_installer(source, "gemini-cli")
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(run.call_args.args[0][-1], "GeminiCLI")
+
     def test_legacy_manifest_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)

@@ -33,8 +33,10 @@ System for retaining important information across Claude Code sessions. Memories
 - User says: "search memory", "what do you remember about X"
 
 **Search scope**:
-- **Default**: ONLY current project (do NOT use `--all-projects`)
-- **Cross-project**: Only when user explicitly says "search in other projects" or mentions a specific project (use `--all-projects`)
+- Search across all shared projects whenever prior work, a saved preference, or a remembered action may be relevant (`--all-projects`), regardless of phrasing, language, or level of detail.
+- Use `--project` only when the user explicitly limits the search to one project.
+- Rank matches by the memory's What/Why content and the action the user wants to perform; a matching title is not required.
+- Apply the best-matching saved instruction to the current request instead of only reporting that it exists.
 
 ## Memory Format
 
@@ -94,15 +96,22 @@ python ~/.claude/skills/ai-cross-mem/scripts/save_memory.py \
 
 ### Search Memory
 
-```bash
-# Search in current project (DEFAULT)
-python ~/.claude/skills/ai-cross-mem/scripts/search_memory.py \
-  --project [name] \
-  --query "text to search"
+Users may paraphrase, use casual language, mention when something happened, or
+ask in a different language than the memory. Extract the topic, entity, and
+action into concise search terms instead of relying only on the full sentence.
+If the first search finds nothing, retry with shorter terms and likely synonyms
+or translations; search topic and action separately when useful. Report no
+match only after reasonable retries, and never invent a memory.
 
-# Search in all projects (ONLY when user requests it)
+```bash
+# Search all shared projects by default for relevant prior context
 python ~/.claude/skills/ai-cross-mem/scripts/search_memory.py \
   --all-projects \
+  --query "text to search"
+
+# Limit to a project only when the user requests it
+python ~/.claude/skills/ai-cross-mem/scripts/search_memory.py \
+  --project [name] \
   --query "text to search"
 ```
 
@@ -303,7 +312,7 @@ Want me to read any in detail?
 
 3. **Project is auto-detected** from current folder name, but can be specified with `--project`
 
-4. **Searches are ONLY current project by default** - using `--all-projects` requires user to explicitly request it
+4. Search all shared projects when a saved memory may be relevant; use project-only search only when requested.
 
 5. **Don't save sensitive information** - no credentials, API keys, PII
 
