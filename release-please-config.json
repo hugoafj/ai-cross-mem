@@ -1,0 +1,9 @@
+{
+  "release-type": "python",
+  "packages": {
+    ".": {
+      "package-name": "ai-cross-mem",
+      "include-component-in-tag": false
+    }
+  }
+}

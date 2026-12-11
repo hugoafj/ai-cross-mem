@@ -1,0 +1,165 @@
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI_PATH = ROOT / "src" / "ai_cross_mem" / "cli.py"
+
+
+class CliExit(Exception):
+    def __init__(self, code=0):
+        self.code = code
+
+
+class FakeTyperApp:
+    def __init__(self, **kwargs):
+        self.commands = {}
+
+    def command(self, *args, **kwargs):
+        def register(function):
+            self.commands[function.__name__] = function
+            return function
+        return register
+
+    def __call__(self):
+        return None
+
+
+def load_cli():
+    messages = []
+    fake_typer = types.ModuleType("typer")
+    fake_typer.Typer = FakeTyperApp
+    fake_typer.Option = lambda default=None, *args, **kwargs: default
+    fake_typer.BadParameter = ValueError
+    fake_typer.Exit = CliExit
+    fake_typer.echo = lambda message, err=False: messages.append((message, err))
+    fake_typer.prompt = lambda message, default=None: default
+    spec = importlib.util.spec_from_file_location("_ai_cross_mem_cli_test", CLI_PATH)
+    module = importlib.util.module_from_spec(spec)
+    with mock.patch.dict(sys.modules, {"typer": fake_typer}):
+        spec.loader.exec_module(module)
+    return module, messages
+
+
+class CliTests(unittest.TestCase):
+    def test_status_reports_integrations_from_install_manifest(self):
+        cli, messages = load_cli()
+        manifest = {
+            "items": {
+                "C:/Users/example/.config/opencode/AGENTS.md": {},
+                "C:/Users/example/.agents/skills/ai-cross-mem/SKILL.md": {},
+            }
+        }
+        with mock.patch.object(cli, "_manifest", return_value=manifest):
+            cli.status()
+        self.assertIn(("Integrations: codex, opencode", False), messages)
+
+    def test_install_runs_existing_windows_installer_for_selected_integration(self):
+        cli, _ = load_cli()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "install.ps1").touch()
+            with mock.patch.object(cli, "_resource_root", return_value=root), \
+                    mock.patch.object(cli.platform, "system", return_value="Windows"), \
+                    mock.patch.object(cli.subprocess, "run") as run:
+                cli._run_installer("gemini-cli")
+        command = run.call_args.args[0]
+        self.assertEqual(command[-1], "GeminiCLI")
+        self.assertTrue(command[5].endswith("install.ps1"))
+
+    def test_installer_can_capture_output_for_the_interactive_tui(self):
+        cli, _ = load_cli()
+        with mock.patch.object(cli, "_resource_root", return_value=Path("resources")), \
+                mock.patch.object(cli.platform, "system", return_value="Windows"), \
+                mock.patch.object(cli.subprocess, "run") as run:
+            cli._run_installer("codex", capture_output=True)
+        self.assertTrue(run.call_args.kwargs["capture_output"])
+        self.assertTrue(run.call_args.kwargs["text"])
+
+    def test_install_prompts_for_an_integration_when_none_is_provided(self):
+        cli, _ = load_cli()
+        with mock.patch.object(cli.typer, "prompt", return_value="codex"), \
+                mock.patch.object(cli, "_run_installer") as run_installer:
+            cli.install()
+        run_installer.assert_called_once_with("codex")
+
+    def test_search_runs_bundled_searcher_and_displays_results(self):
+        cli, messages = load_cli()
+        response = {
+            "results": [{
+                "project": "demo",
+                "title": "A saved decision",
+                "date": "2026-12-06",
+                "type": "decision",
+                "snippet": "We chose a safe approach.",
+                "path": "C:/memories/saved.md",
+            }]
+        }
+        with mock.patch.object(cli, "_resource_root", return_value=Path("package")), \
+                mock.patch.object(
+                    cli.subprocess,
+                    "run",
+                    return_value=types.SimpleNamespace(stdout=json.dumps(response)),
+                ) as run:
+            cli.search("safe", all_projects=True)
+        normalized = run.call_args.args[0][1].replace("\\", "/")
+        self.assertIn("skills/claude/ai-cross-mem/scripts/search_memory.py", normalized)
+        self.assertTrue(any("A saved decision" in message for message, _ in messages))
+
+    def test_installed_commands_include_all_requested_operations(self):
+        cli, _ = load_cli()
+        self.assertEqual(
+            set(cli.app.commands),
+            {"install", "update", "uninstall", "status", "doctor", "search"},
+        )
+
+    def test_main_launches_tui_when_no_arguments_are_given(self):
+        cli, _ = load_cli()
+        fake_tui = types.ModuleType("ai_cross_mem.tui")
+        fake_tui.run = mock.Mock()
+        with mock.patch.object(cli.sys, "argv", ["ai-cross-mem"]), \
+                mock.patch.dict(sys.modules, {"ai_cross_mem.tui": fake_tui}):
+            cli.main()
+        fake_tui.run.assert_called_once_with()
+
+    def test_main_keeps_explicit_commands_on_typer_cli(self):
+        cli, _ = load_cli()
+        with mock.patch.object(cli.sys, "argv", ["ai-cross-mem", "status"]), \
+                mock.patch.object(type(cli.app), "__call__") as run_cli:
+            cli.main()
+        run_cli.assert_called_once_with()
+
+    def test_uninstall_can_target_one_integration(self):
+        cli, _ = load_cli()
+        with mock.patch.object(cli, "_run_python_resource") as run_resource:
+            cli.uninstall(integration="Codex")
+        run_resource.assert_called_once_with("uninstall.py", "--integration", "codex")
+
+    def test_doctor_fix_reruns_installers_for_detected_integrations(self):
+        cli, messages = load_cli()
+        manifest = {
+            "items": {
+                "C:/Users/example/.config/opencode/AGENTS.md": {},
+                "C:/Users/example/.agents/skills/ai-cross-mem/SKILL.md": {},
+            }
+        }
+        with mock.patch.object(cli.platform, "system", return_value="Windows"), \
+                mock.patch.object(cli, "_home_directory", return_value=Path(tempfile.gettempdir())), \
+                mock.patch.object(cli, "_manifest", return_value=manifest), \
+                mock.patch.object(cli, "_run_installer") as run_installer:
+            cli.doctor(fix=True)
+        self.assertEqual(
+            run_installer.call_args_list,
+            [mock.call("codex"), mock.call("opencode")],
+        )
+        self.assertTrue(any("Repair completed." in message for message, _ in messages))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,6 +4,7 @@ from pathlib import Path
 import platform
 import tempfile
 import unittest
+from unittest import mock
 
 import uninstall
 from _support import run_checked
@@ -14,6 +15,58 @@ BEGIN_MARKER = "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->"
 
 
 class UninstallerTests(unittest.TestCase):
+    def test_selective_uninstall_removes_only_one_integration_and_keeps_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            state = home / ".local" / "state" / "ai-cross-mem"
+            state.mkdir(parents=True)
+            codex_skill = home / ".agents" / "skills" / "ai-cross-mem" / "SKILL.md"
+            codex_skill.parent.mkdir(parents=True)
+            codex_skill.write_text("codex skill", encoding="utf-8")
+            codex_config = home / ".codex" / "AGENTS.md"
+            codex_config.parent.mkdir(parents=True)
+            codex_config.write_text("codex instructions", encoding="utf-8")
+            opencode_skill = (
+                home / ".config" / "opencode" / "skills" / "ai-cross-mem" / "SKILL.md"
+            )
+            opencode_skill.parent.mkdir(parents=True)
+            opencode_skill.write_text("opencode skill", encoding="utf-8")
+            opencode_config = home / ".config" / "opencode" / "AGENTS.md"
+            opencode_config.write_text("opencode instructions", encoding="utf-8")
+            memories = home / "Documents" / "ai-cross-mem" / "demo" / "saved.md"
+            memories.parent.mkdir(parents=True)
+            memories.write_text("keep memory", encoding="utf-8")
+
+            items = {}
+            for path in (codex_skill, codex_config, opencode_skill, opencode_config):
+                items[str(path)] = {"installed_sha256": uninstall.file_hash(path)}
+            manifest_path = state / "install-manifest.json"
+            manifest_path.write_text(
+                json.dumps({
+                    "schema_version": uninstall.install_state.SCHEMA_VERSION,
+                    "items": items,
+                    "hooks": [],
+                }),
+                encoding="utf-8",
+            )
+
+            with mock.patch.object(
+                uninstall.install_state, "home_directory", return_value=home
+            ), mock.patch.object(
+                uninstall.install_state, "state_directory", return_value=state
+            ), mock.patch.object(
+                uninstall.platform, "system", return_value="Windows"
+            ):
+                uninstall.uninstall(integration="codex")
+
+            self.assertFalse(codex_skill.exists())
+            self.assertFalse(codex_config.exists())
+            self.assertTrue(opencode_skill.is_file())
+            self.assertTrue(opencode_config.is_file())
+            self.assertEqual(memories.read_text(encoding="utf-8"), "keep memory")
+            remaining = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(set(remaining["items"]), {str(opencode_skill), str(opencode_config)})
+
     def test_uninstaller_preserves_user_data_and_removes_only_registered_changes(self):
         system = platform.system()
         if system not in ("Windows", "Darwin"):

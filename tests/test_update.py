@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 from pathlib import Path
 import platform
@@ -19,7 +20,13 @@ def make_update_source(destination, legacy_manifest):
     destination = Path(destination)
     for name in ("config", "hooks", "skills"):
         shutil.copytree(ROOT / name, destination / name)
-    for name in ("install.ps1", "install.sh", "install_state.py"):
+    for name in (
+        "install.ps1",
+        "install.sh",
+        "install-integrations.ps1",
+        "install-integrations.sh",
+        "install_state.py",
+    ):
         shutil.copy2(ROOT / name, destination / name)
     (destination / "legacy-files.json").write_text(
         json.dumps({"version": 1, "files": legacy_manifest}), encoding="utf-8"
@@ -28,6 +35,49 @@ def make_update_source(destination, legacy_manifest):
 
 
 class UpdateTests(unittest.TestCase):
+    def test_release_wheel_verifies_checksum_without_requesting_source_archive(self):
+        wheel = b"wheel bytes for verification"
+        filename = "ai_cross_mem-1.2.3-py3-none-any.whl"
+        digest = hashlib.sha256(wheel).hexdigest()
+        release = {
+            "tag_name": "v1.2.3",
+            "assets": [
+                {"name": filename, "browser_download_url": "https://example.test/wheel"},
+                {"name": "checksums.txt", "browser_download_url": "https://example.test/checksums"},
+            ],
+        }
+
+        def request(url):
+            if url == update.API_URL:
+                return json.dumps(release).encode("utf-8")
+            if url.endswith("/wheel"):
+                return wheel
+            return "{}  {}\n".format(digest, filename).encode("utf-8")
+
+        with mock.patch.object(update, "_request", side_effect=request):
+            self.assertEqual(update._release_wheel(), ("v1.2.3", filename, wheel))
+
+    def test_release_wheel_rejects_checksum_mismatch(self):
+        filename = "ai_cross_mem-1.2.3-py3-none-any.whl"
+        release = {
+            "tag_name": "v1.2.3",
+            "assets": [
+                {"name": filename, "browser_download_url": "https://example.test/wheel"},
+                {"name": "checksums.txt", "browser_download_url": "https://example.test/checksums"},
+            ],
+        }
+
+        def request(url):
+            if url == update.API_URL:
+                return json.dumps(release).encode("utf-8")
+            if url.endswith("/wheel"):
+                return b"tampered wheel"
+            return "{}  {}\n".format("0" * 64, filename).encode("utf-8")
+
+        with mock.patch.object(update, "_request", side_effect=request):
+            with self.assertRaisesRegex(update.UpdateError, "SHA256 verification failed"):
+                update._release_wheel()
+
     def test_update_selection_matches_manifest_integrations(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest = Path(directory) / "manifest.json"

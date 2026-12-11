@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-cross-mem"
+version = "0.1.0"
+description = "Shared Markdown memory across AI coding assistants"
+readme = "README.md"
+requires-python = ">=3.8.1"
+authors = [{ name = "Hugo Flores" }]
+dependencies = ["typer>=0.12,<1", "textual>=0.47,<1"]
+
+[project.scripts]
+ai-cross-mem = "ai_cross_mem.cli:main"
+ai-cm = "ai_cross_mem.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ai_cross_mem = ["data/**/*"]

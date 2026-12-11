@@ -6,12 +6,13 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import platform
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import urllib.error
 import urllib.request
-import zipfile
 
 
 REPOSITORY = "hugoafj/ai-cross-mem"
@@ -49,50 +50,90 @@ def _request(url):
         raise UpdateError("Could not download {}: {}".format(url, error))
 
 
-def _release_archive():
+def _release_wheel():
+    """Fetch a release wheel and its checksum without downloading repository source."""
     try:
         release = json.loads(_request(API_URL).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise UpdateError("GitHub returned invalid release metadata: {}".format(error))
-    tag = release.get("tag_name")
-    if not tag:
-        raise UpdateError("The GitHub release does not contain a tag name.")
-    archive_url = "https://api.github.com/repos/{}/zipball/{}".format(REPOSITORY, tag)
-    return tag, _request(archive_url)
-
-
-def _extract_archive(archive_bytes, destination):
-    archive_path = destination / "release.zip"
-    archive_path.write_bytes(archive_bytes)
-    extraction = destination / "extracted"
-    extraction.mkdir()
-    try:
-        with zipfile.ZipFile(str(archive_path)) as archive:
-            for entry in archive.infolist():
-                member = PurePosixPath(entry.filename)
-                if (
-                    member.is_absolute()
-                    or ".." in member.parts
-                    or "\\" in entry.filename
-                    or (member.parts and ":" in member.parts[0])
-                ):
-                    raise UpdateError("Release archive contains an unsafe path.")
-                output = extraction.joinpath(*member.parts)
-                if os.path.commonpath((str(extraction.resolve()), str(output.resolve()))) != str(
-                    extraction.resolve()
-                ):
-                    raise UpdateError("Release archive contains an unsafe path.")
-            archive.extractall(str(extraction))
-    except (OSError, zipfile.BadZipFile) as error:
-        raise UpdateError("Could not unpack the GitHub release: {}".format(error))
-
-    candidates = [
-        path for path in extraction.iterdir()
-        if path.is_dir() and (path / "install.ps1").is_file() and (path / "install.sh").is_file()
+    assets = release.get("assets", [])
+    wheels = [
+        asset for asset in assets
+        if re.fullmatch(r"ai_cross_mem-[A-Za-z0-9_.+-]+\.whl", asset.get("name", ""))
     ]
-    if len(candidates) != 1:
-        raise UpdateError("The release archive does not have the expected installer files.")
-    return candidates[0]
+    checksums = [asset for asset in assets if asset.get("name") == "checksums.txt"]
+    if len(wheels) != 1 or len(checksums) != 1:
+        raise UpdateError("The GitHub release does not contain one wheel and checksums.txt.")
+    wheel_name = wheels[0]["name"]
+    wheel_bytes = _request(wheels[0]["browser_download_url"])
+    checksum_text = _request(checksums[0]["browser_download_url"]).decode("utf-8")
+    expected = None
+    for line in checksum_text.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[-1].lstrip("*") == wheel_name:
+            expected = fields[0].lower()
+            break
+    if not expected or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise UpdateError("No valid SHA256 checksum was found for the release wheel.")
+    import hashlib
+    actual = hashlib.sha256(wheel_bytes).hexdigest()
+    if actual != expected:
+        raise UpdateError("SHA256 verification failed; refusing to install the release wheel.")
+    return release.get("tag_name", "latest"), wheel_name, wheel_bytes
+
+
+def _update_pipx_package(assume_yes=False):
+    """Upgrade the CLI from a verified wheel, then refresh detected integrations."""
+    pipx = shutil.which("pipx")
+    if not pipx:
+        raise UpdateError("pipx is required to update the release installation.")
+    if platform.system() not in ("Windows", "Darwin"):
+        raise UpdateError("Updates are supported on Windows and macOS only.")
+    integrations = _installed_integrations().split(",")
+    if integrations == ["both"]:
+        integrations = ["both"]
+
+    temporary = tempfile.TemporaryDirectory(prefix="ai-cross-mem-update-")
+    try:
+        tag, wheel_name, wheel_bytes = _release_wheel()
+        wheel_path = Path(temporary.name) / wheel_name
+        wheel_path.write_bytes(wheel_bytes)
+        command = [pipx, "install", "--force", str(wheel_path)]
+        try:
+            subprocess.run(command, check=True)
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise UpdateError("pipx could not install the release wheel: {}".format(error))
+
+        bin_directory = None
+        try:
+            result = subprocess.run(
+                [pipx, "environment", "--value", "PIPX_BIN_DIR"],
+                check=True, capture_output=True, text=True,
+            )
+            bin_directory = result.stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            pass
+        executable = Path(bin_directory or "") / (
+            "ai-cross-mem.exe" if os.name == "nt" else "ai-cross-mem"
+        )
+        if not executable.is_file():
+            discovered = shutil.which("ai-cross-mem")
+            if discovered:
+                executable = Path(discovered)
+        if not executable.is_file():
+            raise UpdateError("The release wheel was installed, but ai-cross-mem was not found on PATH.")
+        for integration in integrations:
+            try:
+                subprocess.run(
+                    [str(executable), "install", "--integration", integration],
+                    check=True,
+                )
+            except (OSError, subprocess.CalledProcessError) as error:
+                raise UpdateError("Could not refresh integration {}: {}".format(integration, error))
+        print("Updated ai-cross-mem to release {}.".format(tag))
+        return True
+    finally:
+        temporary.cleanup()
 
 
 def _load_legacy_files(source):
@@ -210,17 +251,14 @@ def _run_installer(source, integrations="both"):
 
 
 def update(source=None, assume_yes=False):
+    if source is None:
+        return _update_pipx_package(assume_yes=assume_yes)
     temporary = None
     tag = None
     try:
-        if source is None:
-            temporary = tempfile.TemporaryDirectory(prefix="ai-cross-mem-update-")
-            tag, archive_bytes = _release_archive()
-            source = _extract_archive(archive_bytes, Path(temporary.name))
-        else:
-            source = Path(source).expanduser().resolve()
-            if not source.is_dir():
-                raise UpdateError("Local update source is not a directory: {}".format(source))
+        source = Path(source).expanduser().resolve()
+        if not source.is_dir():
+            raise UpdateError("Local update source is not a directory: {}".format(source))
 
         deletions = _load_legacy_files(source)
         existing = [path for path in deletions if path.is_file()]

@@ -3,6 +3,51 @@
 Release 3 objectives are complete. Keep the remaining follow-up items visible for Hugo to review and update.
 
 ## High Priority
+- [x] acm-4: build a zero-clone installer and Textual TUI for ai-cross-mem, distributed through GitHub Releases (no PyPI)
+  - [x] establish the `src/` package layout
+  - [x] add `ai-cross-mem` and `ai-cm` console entry points
+  - [x] Typer CLI commands: install, update, uninstall, doctor, status, search
+  - [x] no arguments launches the Textual TUI
+  - [x] Textual TUI first-run flow: select integrations, review changes, confirm, and see completion
+  - [x] TUI management actions: update, show status/diagnostics, uninstall all integrations
+  - [x] remove a single integration without uninstalling the others
+  - [x] TUI: browse projects and memories, and search saved memories
+  - [x] keep focused integration labels from appearing text-selected
+  - [x] TUI: reorganize around a scalable menu with keyboard and mouse navigation
+  - [x] TUI: show project memory metadata and support global memory search
+  - [x] TUI: add release-version status, dedicated status/doctor views, and uninstall confirmation
+  - [x] fix TUI workspace collapsing in PowerShell by setting the root layout width
+  - [x] make arrow keys navigate menu and section controls, and label installation actions clearly
+  - [x] let users explicitly choose integrations to install; keep detected installs separate for removal
+  - [x] remove the unclear terminal logo and keep the home title clean
+  - [x] make integrations use mouse-wheel scrolling while arrows navigate controls and removal
+  - [x] capture installer output so it does not corrupt the active TUI
+  - [x] apply the Mossy Meadow color palette to the TUI
+  - [x] improve selected menu item contrast with dark green and white text
+  - [x] improve focused integration label contrast
+  - [x] add a short explanation of ai-cross-mem to the Home screen
+  - [x] configure GitHub Releases to attach the wheel, source archive, and checksums
+  - [x] add a manual workflow path to rebuild assets for a packaged release tag
+  - [x] make terminal bootstrappers resolve latest release and verify its wheel version
+  - [x] fix arrow navigation through hidden install/removal confirmations
+  - [x] use Left/Right to navigate neighboring actions in confirmation rows
+  - [x] install.sh / install.ps1 bootstrappers: SHA256 verification, version pinning, then pipx install of the release wheel
+  - [x] release workflow: release-please version/changelog PRs and GitHub Release assets (wheel, sdist, checksums.txt)
+  - [ ] publish the first wheel-backed release after the packaged changes reach main
+  - [x] enforce conventional commit messages on pull requests
+  - [x] update the installed CLI from the release wheel instead of downloading the source ZIP
+  - [x] bundle skills/, hooks/ and config/ as package data
+
+
+## Medium Priority
+- [ ] acm-5: make sure we have a mechanism to update memories, if an already created memory changes, it needs to be updated
+- [ ] acm-6: every 15 minutes, if there isn't an update on the agent memories, the agent should ask itself if there's something that it should save as a memory update
+
+## Low Priority
+
+## In Progress
+
+## Completed
 - [x] acm-1: add installer compatibility with macOS and windows
   - [x] acm-1.1: create an update script for new releases with a mechanism to delete legacy(deprecated) files
   - [x] acm-1.2: create uninstall script
@@ -21,21 +66,6 @@ Release 3 objectives are complete. Keep the remaining follow-up items visible fo
   - [x] acm-3.10: match natural Spanish GitHub-workflow recall queries against saved Git workflow memories across all IDE skills
   - [x] acm-3.11: enable and test multilingual conversational memory recall, retries, and correct ranking across all integrations
   - [x] acm-3.12: keep OpenCode managed instructions up to date on Windows and macOS without replacing user configuration
-- [ ] acm-4: build a zero-clone installer and Textual TUI for ai-cross-mem, distributed through GitHub Releases (no PyPI)
-  - pyproject.toml (src layout) with `ai-cross-mem` and `ai-cm` entry points
-  - Typer CLI: install, update, uninstall, doctor, status, search; no arguments launches the TUI
-  - Textual TUI: add/remove IDEs, list projects, open a project's memories, list and search memories
-  - install.sh / install.ps1 bootstrappers: `curl -LsSf ... | sh`, SHA256 verification, version pinning, then pipx install of the release wheel
-  - release workflow: use **release-please** for automated versioning, conventional commits enforcement, changelog generation, and GitHub Release creation with wheel/sdist/checksums.txt assets
-  - bundle skills/, hooks/ and config/ as package data
-- [ ] acm-5: make sure we have a mechanism to update memories, if an already created memory changes, it needs to be updated
-- [ ] acm-6: every 15 minutes, if there isn't an update on the agent memories, the agent should ask itself if there's something that it should save as a memory update
-
-## Medium Priority
-
-## Low Priority
-
-## In Progress
 
 ## Notes
 

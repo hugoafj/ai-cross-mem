@@ -2,6 +2,75 @@
 
 ## Current architecture
 
+- The acm-4 packaging foundation uses a `src/` Python package. The wheel build
+  copies the existing `skills/`, `hooks/`, and `config/` trees into
+  `ai_cross_mem/data/`, excluding Python bytecode, so management commands can
+  load the same integration assets without cloning the repository.
+- The `ai-cross-mem` and `ai-cm` console scripts share a Typer CLI with
+  `install`, `update`, `uninstall`, `doctor`, `status`, and `search`
+  subcommands. Running either command without arguments opens a Textual TUI
+  organized around a persistent `OptionList` menu and one workspace panel.
+  Mouse and arrow keys support navigation: Up/Down choose sections or move
+  between controls, Right enters a section or advances to the next control, and
+  Left moves to the previous sibling action or returns to the menu. Enter
+  activates actions and Space toggles checkboxes. Install checkboxes always
+  start empty; detected integrations populate a separate one-at-a-time removal
+  selector. The installation action only installs the integrations explicitly
+   checked by the user and never infers removals from unchecked boxes. Long
+   installer/updater processes run in worker threads. The TUI color theme uses
+   the supplied Mossy Meadow palette (B3994D, 768948, 607744, 34623F, 1E2F23)
+   and a clean text-only home title. The selected menu entry uses dark green
+   with white text for stronger contrast, and focused integration labels use a
+   dark green highlight with bold white text; the attempted terminal brain art was removed
+   because it rendered as an unclear face/circuit shape.
+   The Home view also gives a brief explanation of shared project memories and
+   the main integration, browse, and search actions.
+  Selectively
+  removing integrations invokes the ownership-aware uninstaller with an
+  integration filter. The Projects view lists Markdown memories with metadata,
+  and Browse memories delegates global searches to the bundled search script.
+  Search and file opening validate paths remain inside the shared memories
+  directory. The Update view checks GitHub Releases; Doctor provides diagnosis
+  and repair; Status and Uninstall have dedicated views. Integration checkboxes render as compact
+  one-line choices; focus uses bold text instead of Textual's default block-
+   cursor label highlight, avoiding the appearance of selected text in Windows
+   Terminal. The root horizontal layout uses viewport width (`100vw`); without
+    it Textual's auto/percentage width can shrink the workspace to a few columns
+    on real PowerShell terminals even when test widgets appear to mount. The
+  integration view scrolls with the mouse wheel and gives the review block
+  enough height to prevent lower install/removal controls from clipping or
+  overlapping. Priority arrow bindings move focus through the controls instead
+  of letting the scroll container consume navigation keys. Focus traversal
+  excludes controls nested under hidden panels, and single-removal cancel or
+  completion restores focus to the integration selector. Left/Right traverse
+  neighboring controls in a horizontal action row before using the normal
+  menu/section navigation.
+  Installer subprocess output is captured and displayed in a read-only TUI area
+  instead of being written over the active terminal screen.
+- The Textual runtime dependency requires Python 3.8.1+, so package metadata
+  and doctor diagnostics report that minimum version.
+- Installer-test CI installs the editable package first so its Textual and
+  Typer dependencies are available to the CLI/TUI smoke tests.
+- The release bootstrappers (`install.sh` and `install.ps1`) retain source-tree
+  installation behavior when the bundled integration installer and skills are
+  alongside them. When distributed alone, they fetch the selected GitHub
+   Release metadata, download the wheel and `checksums.txt`, verify SHA256, and
+   install via pipx. Without a pin, the bootstrapper queries GitHub
+   `/releases/latest`, validates the wheel version against the release tag, and
+   installs that wheel. `AI_CROSS_MEM_VERSION` pins a release; the release workflow
+  builds and attaches wheel, sdist, and checksums.
+  The workflow can also be manually dispatched with an existing packaged tag
+  to rebuild and replace those release assets if an upload needs recovery.
+- Conventional commit messages are checked on pull requests, and release-please
+  runs on `main` to prepare version/changelog PRs. The current `update` command
+  now downloads the latest wheel and checksum, verifies SHA256, upgrades via
+  pipx, and refreshes integrations recorded in the install manifest. Local
+  `--source` updates remain available for development/testing without changing
+  the installed-release update path.
+- The bootstrap release `v0.1.0` predates wheel packaging and currently has no
+  assets. The release workflow attaches the wheel, source archive, and SHA256
+  checksums to the next release created from the packaged source; only that
+  release can be installed with the no-clone bootstrap commands.
 - Memories are Markdown files under `~/Documents/ai-cross-mem/<project>/`; they are shared across IDEs and are not generated by indexing chat transcripts.
 - Every supported IDE/CLI has its own standalone skill scripts and integration-specific instructions. Integrations share the memory format and storage location, not runtime dependencies.
 - Retrieval is on demand. Agents are instructed to search across projects when prior context may be relevant, rank by memory content/action rather than title alone, and apply relevant instructions.
@@ -37,10 +106,10 @@
 
 ## Release updater
 
-- `update.py` fetches the latest published GitHub release for `hugoafj/ai-cross-mem`, unpacks its source archive, and invokes the platform installer for the integrations detected in the local install manifest. Python's standard library is sufficient.
+- `update.py` fetches the latest published GitHub release wheel and its checksum, verifies SHA256, upgrades the CLI with `pipx`, and refreshes integrations detected in the local install manifest. Its `--source` mode runs the installer from a local source directory for development and legacy-file cleanup.
 - `legacy-files.json` is the explicit allowlist for deprecated installed files. Entries may target only individual files inside the Claude skill, Windsurf skill, or Claude hook directory; memories and global configuration are not valid targets.
 - Before deleting any listed files, the updater asks for confirmation. It removes them only after the release installer succeeds. `--yes` supports unattended updates.
-- `--source <directory>` exercises the same installation and cleanup flow using a local checkout. No published GitHub releases are currently listed; local-source mode is available for testing before the first release.
+- `--source <directory>` exercises the same installation and cleanup flow using a local checkout. The published bootstrap release `v0.1.0` predates wheel packaging and has no downloadable assets; the next release from the packaged source will support release-based installs.
 
 ## Uninstaller and install ownership
 
