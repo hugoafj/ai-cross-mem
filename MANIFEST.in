@@ -1,0 +1,6 @@
+include install.ps1 install.sh install-integrations.ps1 install-integrations.sh
+include install_state.py legacy-files.json uninstall.py update.py
+recursive-include config *
+recursive-include hooks *
+recursive-include skills *
+global-exclude *.pyc *.pyo *.pyd

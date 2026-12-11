@@ -288,10 +288,38 @@ def memory_directory():
     return install_state.home_directory() / "Documents" / "ai-cross-mem"
 
 
-def uninstall(delete_memories=False):
+INTEGRATION_PATHS = {
+    "claude": ("/.claude/",),
+    "windsurf": ("/.codeium/windsurf/",),
+    "opencode": ("/.config/opencode/",),
+    "copilot": ("/.copilot/skills/ai-cross-mem/", "/.copilot/instructions/"),
+    "antigravity": (
+        "/.gemini/config/skills/ai-cross-mem/",
+        "/.gemini/antigravity-cli/skills/ai-cross-mem/",
+        "/.gemini/agents.md",
+    ),
+    "gemini-cli": ("/.gemini/skills/ai-cross-mem/", "/.gemini/gemini.md"),
+    "codex": ("/.agents/skills/ai-cross-mem/", "/.codex/agents.md"),
+    "cursor": ("/.cursor/skills/ai-cross-mem/",),
+    "kiro": ("/.kiro/skills/ai-cross-mem/", "/.kiro/steering/agents.md"),
+}
+
+
+def _matches_integration(path, integration):
+    normalized = str(path).replace("\\", "/").lower()
+    return any(part in normalized for part in INTEGRATION_PATHS[integration])
+
+
+def uninstall(delete_memories=False, integration=None):
     system = platform.system()
     if system not in ("Windows", "Darwin"):
         raise RuntimeError("Uninstallation is supported on Windows and macOS only.")
+    if integration is not None:
+        integration = integration.lower()
+        if integration not in INTEGRATION_PATHS:
+            raise ValueError(
+                "Choose one integration: {}".format(", ".join(INTEGRATION_PATHS))
+            )
 
     project_root = Path(__file__).resolve().parent
     state_dir = install_state.state_directory()
@@ -308,7 +336,26 @@ def uninstall(delete_memories=False):
     else:
         log("No install manifest found; using conservative legacy cleanup.")
 
-    items = manifest.get("items", {})
+    all_items = manifest.get("items", {})
+    if integration is not None:
+        if not has_manifest:
+            raise RuntimeError(
+                "Cannot safely remove one integration without an install manifest; "
+                "use the full uninstaller instead."
+            )
+        items = {
+            name: item for name, item in all_items.items()
+            if _matches_integration(name, integration)
+        }
+        if not items:
+            log("No installed files found for {}.".format(integration))
+            return
+        manifest = dict(manifest)
+        manifest["items"] = items
+        if integration != "claude":
+            manifest["hooks"] = []
+    else:
+        items = all_items
     settings = install_state.home_directory() / ".claude" / "settings.json"
     owned_paths = [str(name).replace("\\", "/").lower() for name in items]
     has_claude = not has_manifest or any("/.claude/" in name for name in owned_paths)
@@ -419,7 +466,41 @@ def uninstall(delete_memories=False):
     else:
         log("Saved memories were kept at: {}".format(memories))
 
-    if has_manifest:
+    if has_manifest and integration is not None:
+        remaining_items = {
+            name: item for name, item in all_items.items() if name not in items
+        }
+        manifest["items"] = remaining_items
+        if integration == "claude":
+            manifest["hooks"] = []
+        for item in items.values():
+            backup = item.get("original_backup")
+            if backup:
+                backup_path = Path(backup).resolve()
+                backups_root = (state_dir / "backups").resolve()
+                try:
+                    inside_backups = os.path.commonpath(
+                        (str(backups_root), str(backup_path))
+                    ) == str(backups_root)
+                except ValueError:
+                    inside_backups = False
+                if inside_backups and backup_path.is_file():
+                    backup_path.unlink()
+        if remaining_items:
+            manifest_path.write_text(
+                json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+            )
+            log("Removed integration {}. Other integrations remain installed.".format(integration))
+        else:
+            for child in (state_dir / "pending", state_dir / "after", state_dir / "backups"):
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(str(child))
+            try:
+                manifest_path.unlink()
+                state_dir.rmdir()
+            except OSError:
+                log("Some install-state files were preserved for manual review at: {}".format(state_dir))
+    elif has_manifest:
         for child in (state_dir / "pending", state_dir / "after", state_dir / "backups"):
             if child.is_dir() and not child.is_symlink():
                 shutil.rmtree(str(child))
@@ -438,9 +519,14 @@ def main(argv=None):
         action="store_true",
         help="Ask for an additional explicit confirmation before deleting saved memories.",
     )
+    parser.add_argument(
+        "--integration",
+        choices=sorted(INTEGRATION_PATHS),
+        help="Remove one integration while keeping other installed integrations.",
+    )
     args = parser.parse_args(argv)
     try:
-        uninstall(delete_memories=args.delete_memories)
+        uninstall(delete_memories=args.delete_memories, integration=args.integration)
     except (OSError, RuntimeError, ValueError) as error:
         print("Uninstall failed: {}".format(error), file=sys.stderr)
         return 1

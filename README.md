@@ -24,9 +24,87 @@ When working with AI across different sessions, the agent doesn't remember what 
 
 ## Installation
 
+### Install from GitHub Releases
+
+The release workflow publishes a Python wheel and source distribution with
+SHA256 checksums. The wheel bundles the standalone skills, hooks, configuration,
+and installer resources, so users can install without cloning the repository.
+
+Bootstrap the latest published release on macOS with:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/hugoafj/ai-cross-mem/main/install.sh | sh
+```
+
+On Windows PowerShell, run:
+
+```powershell
+Invoke-RestMethod https://raw.githubusercontent.com/hugoafj/ai-cross-mem/main/install.ps1 | Invoke-Expression
+```
+
+Both bootstrappers require `pipx`, Python 3 and network access. They download the
+release wheel and its
+`checksums.txt`, verify SHA256, then install the wheel. To pin a release, set
+`AI_CROSS_MEM_VERSION` to its tag before running the bootstrapper.
+Without a version pin, each bootstrapper queries GitHub's `/releases/latest`
+endpoint every time, checks that the wheel version matches the returned release
+tag, and installs that release's wheel.
+The installed CLI's `update` command uses the same wheel-and-checksum release
+assets, upgrades itself with `pipx`, then refreshes integrations already
+recorded in its install manifest.
+Note: the initial `v0.1.0` GitHub release was published before wheel packaging
+was added and has no downloadable assets. The next release produced by the
+release workflow will include the wheel, source archive, and checksums needed
+by these bootstrap commands.
+If an asset upload fails on a later packaged release, a maintainer can rerun
+the **Release Please** workflow from GitHub Actions with that release tag to
+rebuild and attach its wheel, source archive, and checksums. Do not use this
+recovery path for `v0.1.0`, which predates the packaged source.
+
+The CLI entry points are `ai-cross-mem` and its short alias `ai-cm`. Running
+either without arguments opens an interactive Textual interface with a
+persistent section menu for integrations, projects, memory search, updates,
+doctor, status, and uninstall. Use Up/Down to select a section or move between
+its controls, Right to enter a section or move to the next control, and Left to
+return to the menu. Press Space to toggle an integration and Enter to activate a focused
+button; the footer lists shortcuts.
+Arrow navigation skips controls inside hidden confirmation panels, and canceling
+or completing a single-integration removal returns focus to its selector. Left
+and Right move between neighboring buttons in an action row before returning to
+the menu or continuing through the section.
+Integrations are never preselected based on detection: choose the ones you want
+to install, then review and confirm. Detected integrations are listed in a
+separate selector when you want to remove one. The TUI uses the Mossy Meadow
+palette (`#B3994D`, `#768948`, `#607744`, `#34623F`, `#1E2F23`) and a clean
+text-only title without a terminal logo. The selected menu item uses a dark
+green background with white text for clearer contrast, and checkbox indicators
+show the focused integration name with a dark green highlight and bold white
+text. The Home screen briefly explains how the app shares memories and helps
+manage integrations, browsing, and search. Project memory lists include type, title,
+date, and a preview; search runs across all projects. Memory files are read-only
+in the TUI. Use the mouse wheel for manual scrolling in the integrations panel;
+the arrow keys move focus through controls and bring the removal section into
+view when reached. Installer output is captured and shown in the panel so it
+does not overwrite the interactive screen.
+
+```bash
+ai-cross-mem install --integration codex
+ai-cross-mem uninstall --integration codex
+ai-cm search --query "release workflow" --all-projects
+```
+
+The TUI keeps long-running install/update/uninstall work in the background so
+the interface remains responsive. Removing one integration without uninstalling
+the others is supported by selecting it in the removal control or with the
+`uninstall --integration <name>` command. The update section compares
+installed and latest release versions. Doctor can run diagnostics and attempt
+repairs; uninstall asks for confirmation and never removes saved memories.
+The TUI layout uses the terminal's viewport width so the sidebar and workspace
+remain visible in Windows PowerShell as well as in terminal test runs.
+
 ### Requirements
 
-- Python 3.7+ installed
+- Python 3.8.1+ installed
 - At least one supported integration (choose which one(s) to install)
 - Windows PowerShell 5.1+ (Windows) or Bash 3.2+ (macOS)
 
@@ -421,3 +499,4 @@ ai-cross-mem/
 **Version**: 1.0.0  
 **Last updated**: 2026-12-05
 **Author**: Hugo Flores (https://github.com/hugoafj)
+**Co-Author**: Mauricio Silis (https://github.com/mauriish)

@@ -48,8 +48,8 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue((ROOT / "config" / "opencode" / "AGENTS.md").is_file())
 
     def test_installers_accept_an_explicit_integration_choice(self):
-        powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
-        shell = (ROOT / "install.sh").read_text(encoding="utf-8")
+        powershell = (ROOT / "install-integrations.ps1").read_text(encoding="utf-8")
+        shell = (ROOT / "install-integrations.sh").read_text(encoding="utf-8")
         self.assertIn(
             '[ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro", "Both")]',
             powershell,
@@ -58,6 +58,65 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('"Codex", "Cursor", "Kiro"', powershell)
         self.assertIn('claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both', shell)
         self.assertIn('opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both', shell)
+
+    def test_release_bootstrappers_download_wheel_verify_sha_and_use_pipx(self):
+        powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        shell = (ROOT / "install.sh").read_text(encoding="utf-8")
+        for script in (powershell, shell):
+            self.assertIn("checksums.txt", script)
+            self.assertIn("SHA256", script)
+            self.assertIn("pipx", script)
+            self.assertIn("AI_CROSS_MEM_VERSION", script)
+            self.assertIn("/releases/latest", script)
+        self.assertIn("Get-FileHash", powershell)
+        self.assertIn("pipx install --force", shell)
+        self.assertIn('release.get("tag_name"', shell)
+        self.assertIn("wheel_parts[1] != tag_version", shell)
+        self.assertIn("$release.tag_name", powershell)
+        self.assertIn("The release tag and wheel version do not match.", powershell)
+        self.assertIn("installing its verified wheel", shell)
+        self.assertIn("installing its verified wheel", powershell)
+
+    def test_shell_bootstrapper_uses_the_wheel_matching_the_latest_release_tag(self):
+        shell = (ROOT / "install.sh").read_text(encoding="utf-8")
+        parser = shell.split(
+            "python3 -c '\n", 1
+        )[1].split("\n') || fail", 1)[0]
+        release = {
+            "tag_name": "v1.2.3",
+            "assets": [
+                {
+                    "name": "ai_cross_mem-1.2.3-py3-none-any.whl",
+                    "browser_download_url": "https://example.test/wheel",
+                },
+                {
+                    "name": "checksums.txt",
+                    "browser_download_url": "https://example.test/checksums",
+                },
+            ],
+        }
+        result = subprocess.run(
+            [sys.executable, "-c", parser],
+            input=json.dumps(release),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(
+            result.stdout.startswith(
+                "v1.2.3\tai_cross_mem-1.2.3-py3-none-any.whl\t"
+            )
+        )
+
+        release["assets"][0]["name"] = "ai_cross_mem-1.2.2-py3-none-any.whl"
+        result = subprocess.run(
+            [sys.executable, "-c", parser],
+            input=json.dumps(release),
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("release tag and wheel version do not match", result.stderr)
 
     def test_copilot_package_is_self_contained_and_uses_personal_skill_location(self):
         package = ROOT / "skills" / "copilot" / "ai-cross-mem"
@@ -171,7 +230,7 @@ class InstallerTests(unittest.TestCase):
         bash = str(msys_bash) if os.name == "nt" and msys_bash.exists() else shutil.which("bash")
         if not bash or not Path(bash).exists():
             self.skipTest("Bash is not installed; run this test on macOS")
-        for script in ("install.sh", "uninstall.sh"):
+        for script in ("install.sh", "install-integrations.sh", "uninstall.sh"):
             script_path = str(ROOT / script)
             if os.name == "nt" and str(bash).lower().startswith(r"c:\msys64"):
                 script_path = subprocess.check_output(
