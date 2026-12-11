@@ -1,6 +1,7 @@
 from pathlib import Path
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -91,7 +92,12 @@ class PackagingTests(unittest.TestCase):
         )
         self.assertEqual(config["release-type"], "python")
         self.assertEqual(config["packages"]["."]["package-name"], "ai-cross-mem")
-        self.assertEqual(manifest["."], "0.1.0")
+        # Release Please owns this version and bumps it on every release, so the
+        # assertion must not pin a literal value; validate that it is semver.
+        self.assertIsNotNone(
+            re.fullmatch(r"\d+\.\d+\.\d+", manifest["."]),
+            "Invalid semver version: {!r}".format(manifest["."]),
+        )
 
         release_workflow = (ROOT / ".github" / "workflows" / "release-please.yml").read_text(
             encoding="utf-8"
