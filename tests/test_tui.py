@@ -16,6 +16,30 @@ from ai_cross_mem.tui import AiCrossMemApp, MENU_ITEMS  # noqa: E402
 
 
 class TuiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_notebook_logo_adapts_to_terminal_height(self):
+        app = AiCrossMemApp()
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None):
+            async with app.run_test(size=(120, 40)) as pilot:
+                art = app.query_one("#notebook-art", Static)
+                title = app.query_one("#logo", Static)
+                self.assertTrue(art.display)
+                self.assertIn(".--------------.", str(art.renderable))
+                self.assertLessEqual(art.region.bottom, title.region.y)
+                await pilot.resize_terminal(80, 30)
+                await pilot.pause()
+                self.assertTrue(art.display)
+                await pilot.press(*(["down"] * (len(MENU_ITEMS) - 1)))
+                self.assertEqual(app.query_one("#main-menu").highlighted, len(MENU_ITEMS) - 1)
+                await pilot.resize_terminal(80, 23)
+                await pilot.pause()
+                self.assertFalse(art.display)
+                app.query_one("#main-menu").highlighted = 0
+                await pilot.press("down", "enter")
+                self.assertEqual(app.current_view, "integrations")
+                await pilot.resize_terminal(120, 40)
+                await pilot.pause()
+                self.assertTrue(art.display)
+
     async def test_windows_update_starts_external_updater_and_exits(self):
         app = AiCrossMemApp()
         with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
