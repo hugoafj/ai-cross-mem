@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/hugoafj/ai-cross-mem/compare/v0.2.1...v0.3.0) (2026-12-15)
+
+
+### Features
+
+* make integrations opt-in and simplify TUI ([f2b50f8](https://github.com/hugoafj/ai-cross-mem/commit/f2b50f832467815753e0208ef2d9091eb8289b54))
+* make integrations opt-in and simplify TUI ([65214eb](https://github.com/hugoafj/ai-cross-mem/commit/65214eb4bcc6978510462ad36a032a8d7441cd47))
+
+
+### Bug Fixes
+
+* preserve Claude hook ownership on uninstall ([d978658](https://github.com/hugoafj/ai-cross-mem/commit/d978658c1e546243e32d0903762dbe531affafbd))
+
 ## [0.2.1](https://github.com/hugoafj/ai-cross-mem/compare/v0.2.0...v0.2.1) (2026-12-11)
 
 
