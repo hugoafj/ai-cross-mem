@@ -16,6 +16,109 @@ from ai_cross_mem.tui import AiCrossMemApp, MENU_ITEMS  # noqa: E402
 
 
 class TuiTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.state = tempfile.TemporaryDirectory()
+        self.addCleanup(self.state.cleanup)
+        patcher = mock.patch(
+            "ai_cross_mem.tui.cli._state_directory", return_value=Path(self.state.name)
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def test_star_prompt_appears_once_after_first_opening(self):
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
+                mock.patch("ai_cross_mem.tui.webbrowser.open") as open_browser:
+            first = AiCrossMemApp()
+            async with first.run_test(size=(80, 23)):
+                self.assertFalse(first.query_one("#star-prompt").display)
+
+            second = AiCrossMemApp()
+            async with second.run_test(size=(80, 23)) as pilot:
+                prompt = second.query_one("#star-prompt")
+                self.assertTrue(prompt.display)
+                self.assertLessEqual(prompt.region.bottom, second.query_one("#workspace").content_region.bottom)
+                await pilot.click("#star-dismiss")
+                self.assertFalse(prompt.display)
+                open_browser.assert_not_called()
+
+            third = AiCrossMemApp()
+            async with third.run_test(size=(80, 23)):
+                self.assertFalse(third.query_one("#star-prompt").display)
+
+    async def test_star_link_opens_only_after_explicit_choice(self):
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
+                mock.patch("ai_cross_mem.tui.webbrowser.open", return_value=True) as open_browser:
+            first = AiCrossMemApp()
+            async with first.run_test(size=(120, 40)):
+                pass
+            second = AiCrossMemApp()
+            async with second.run_test(size=(120, 40)) as pilot:
+                open_browser.assert_not_called()
+                await pilot.click("#star-open")
+                open_browser.assert_called_once_with("https://github.com/hugoafj/ai-cross-mem")
+                self.assertFalse(second.query_one("#star-prompt").display)
+
+    async def test_star_prompt_waits_for_enough_space(self):
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None):
+            first = AiCrossMemApp()
+            async with first.run_test(size=(80, 23)):
+                pass
+            second = AiCrossMemApp()
+            async with second.run_test(size=(80, 15)) as pilot:
+                self.assertFalse(second.query_one("#star-prompt").display)
+                await pilot.resize_terminal(70, 23)
+                await pilot.pause()
+                self.assertFalse(second.query_one("#star-prompt").display)
+                await pilot.resize_terminal(80, 23)
+                await pilot.pause()
+                self.assertTrue(second.query_one("#star-prompt").display)
+                await pilot.resize_terminal(80, 15)
+                await pilot.pause()
+                self.assertFalse(second.query_one("#star-prompt").display)
+                await pilot.resize_terminal(80, 23)
+                await pilot.pause()
+                self.assertTrue(second.query_one("#star-prompt").display)
+
+    async def test_star_prompt_is_not_consumed_when_home_is_hidden(self):
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None):
+            first = AiCrossMemApp()
+            async with first.run_test(size=(80, 23)):
+                pass
+            second = AiCrossMemApp()
+            async with second.run_test(size=(80, 15)) as pilot:
+                second._show_view("status")
+                await pilot.resize_terminal(80, 23)
+                await pilot.pause()
+                self.assertFalse(second.query_one("#star-prompt").display)
+                second._show_view("home")
+                self.assertTrue(second.query_one("#star-prompt").display)
+            third = AiCrossMemApp()
+            async with third.run_test(size=(80, 23)):
+                self.assertFalse(third.query_one("#star-prompt").display)
+
+    async def test_star_prompt_handles_unavailable_local_state(self):
+        state_file = Path(self.state.name) / "not-a-directory"
+        state_file.write_text("keep", encoding="utf-8")
+        with mock.patch("ai_cross_mem.tui.cli._state_directory", return_value=state_file), \
+                mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None):
+            app = AiCrossMemApp()
+            async with app.run_test(size=(80, 23)):
+                self.assertFalse(app.query_one("#star-prompt").display)
+        self.assertEqual(state_file.read_text(encoding="utf-8"), "keep")
+
+    async def test_star_link_displays_url_when_browser_is_unavailable(self):
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
+                mock.patch("ai_cross_mem.tui.webbrowser.open", return_value=False):
+            first = AiCrossMemApp()
+            async with first.run_test(size=(120, 40)):
+                pass
+            second = AiCrossMemApp()
+            async with second.run_test(size=(120, 40)) as pilot:
+                await pilot.click("#star-open")
+                self.assertTrue(second.query_one("#star-prompt").display)
+                self.assertIn("https://github.com/hugoafj/ai-cross-mem",
+                              str(second.query_one("#star-prompt-message", Static).renderable))
+
     async def test_notebook_logo_adapts_to_terminal_height(self):
         app = AiCrossMemApp()
         with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None):
