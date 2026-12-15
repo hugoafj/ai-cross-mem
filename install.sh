@@ -3,6 +3,7 @@ set -eu
 
 REPOSITORY="hugoafj/ai-cross-mem"
 VERSION="${AI_CROSS_MEM_VERSION:-latest}"
+version_requested="${AI_CROSS_MEM_VERSION:-}"
 integration=""
 
 fail() {
@@ -12,36 +13,47 @@ fail() {
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd || pwd)
 
-# In a source checkout or an installed wheel, delegate to the bundled
-# integration installer. With only this bootstrap script, install from a
-# GitHub Release without cloning the repository.
-if [ -f "$script_dir/install-integrations.sh" ] && [ -d "$script_dir/skills" ]; then
-    integration="${1:-both}"
-    exec bash "$script_dir/install-integrations.sh" "$integration"
-fi
-
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --integration|-i)
             [ "$#" -ge 2 ] || fail "--integration requires an integration name."
+            [ -n "$2" ] || fail "--integration requires an integration name."
             integration="$2"
             shift 2
             ;;
         --version)
             [ "$#" -ge 2 ] || fail "--version requires a version such as 1.2.3."
+            [ -n "$2" ] || fail "--version requires a version such as 1.2.3."
             VERSION="$2"
+            version_requested="$2"
             shift 2
             ;;
         -h|--help)
             printf 'Usage: install.sh [--version VERSION] [--integration NAME]\n'
+            printf 'Without --integration, installs only the CLI. Run ai-cm to configure integrations.\n'
             printf 'Or set AI_CROSS_MEM_VERSION to pin a release.\n'
             exit 0
             ;;
         *)
-            fail "Unknown bootstrap option: $1"
+            if [ "$#" -eq 1 ] && [ -z "$integration" ] && [ "${1#-}" = "$1" ]; then
+                integration="$1"
+                shift
+            else
+                fail "Unknown bootstrap option: $1"
+            fi
             ;;
     esac
 done
+
+case "$integration" in
+    ""|claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro) ;;
+    *) fail "Unknown integration: $integration" ;;
+esac
+if [ -n "$integration" ] && [ -z "$version_requested" ] &&
+    [ -f "$script_dir/install-integrations.sh" ] &&
+    [ -d "$script_dir/skills" ]; then
+    exec bash "$script_dir/install-integrations.sh" "$integration"
+fi
 
 case "$VERSION" in
     latest) release_api="https://api.github.com/repos/$REPOSITORY/releases/latest" ;;
@@ -108,17 +120,26 @@ PY
 
 printf 'Latest release %s detected; installing its verified wheel.\n' "$release_tag"
 pipx install --force "$wheel_path" || fail "pipx could not install ai-cross-mem."
-pipx_bin=$(pipx environment --value PIPX_BIN_DIR 2>/dev/null || true)
-if [ -n "$pipx_bin" ] && [ -x "$pipx_bin/ai-cross-mem" ]; then
-    if [ -n "$integration" ]; then
-        exec "$pipx_bin/ai-cross-mem" install --integration "$integration"
+if [ -n "$integration" ]; then
+    pipx_bin=$(pipx environment --value PIPX_BIN_DIR 2>/dev/null || true)
+    if [ -n "$pipx_bin" ] && [ -x "$pipx_bin/ai-cross-mem" ]; then
+        "$pipx_bin/ai-cross-mem" install --integration "$integration"
+    elif command -v ai-cross-mem >/dev/null 2>&1; then
+        ai-cross-mem install --integration "$integration"
+    else
+        fail "CLI installed, but could not install $integration. Open a new terminal and run ai-cm."
     fi
-    exec "$pipx_bin/ai-cross-mem" install
+else
+    cat <<'EOF'
+Installed ai-cross-mem. No IDE or CLI integrations were installed.
+
+Next steps:
+  1. Run ai-cm to open the TUI and manage integrations, search memories, or check for updates.
+     If the command is not found, run pipx ensurepath and reopen your terminal.
+  2. Open IDEs / CLIs, select your tools, choose Save changes, and exit the TUI.
+  3. Start a new session in an IDE or CLI you integrated.
+  4. Your assistant can save and recall shared memories during chat.
+  5. To save a memory explicitly, ask: "Make sure to store this decision in memory."
+  6. In a new session, ask: "Why did we decide to implement rate limiting that way?"
+EOF
 fi
-if command -v ai-cross-mem >/dev/null 2>&1; then
-    if [ -n "$integration" ]; then
-        exec ai-cross-mem install --integration "$integration"
-    fi
-    exec ai-cross-mem install
-fi
-printf 'Installed ai-cross-mem. Open a new terminal and run: ai-cross-mem install\n'

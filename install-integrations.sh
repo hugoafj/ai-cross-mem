@@ -22,10 +22,10 @@ copy_skill() {
 
 [[ "$(uname -s)" == "Darwin" ]] || fail "This installer supports macOS only. On Windows, run install.ps1."
 command -v python3 >/dev/null 2>&1 || fail "Python 3 is required. Install it from https://www.python.org/downloads/"
-integration="${1:-both}"
+integration="${1:-}"
 case "$integration" in
-    claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both) ;;
-    *) fail "Usage: $0 [claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both]" ;;
+    claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro) ;;
+    *) fail "Usage: $0 {claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro}" ;;
 esac
 
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -52,10 +52,10 @@ cursor_skill="$home_dir/.cursor/skills/ai-cross-mem"
 kiro_skill="$home_dir/.kiro/skills/ai-cross-mem"
 kiro_context="$home_dir/.kiro/steering/AGENTS.md"
 
-if [[ "$integration" == "claude" || "$integration" == "both" ]]; then
+if [[ "$integration" == "claude" ]]; then
     [[ -d "$project_root/skills/claude/ai-cross-mem" ]] || fail "Claude skill files are missing from $project_root."
 fi
-if [[ "$integration" == "windsurf" || "$integration" == "both" ]]; then
+if [[ "$integration" == "windsurf" ]]; then
     [[ -d "$project_root/skills/windsurf/ai-cross-mem" ]] || fail "Windsurf skill files are missing from $project_root."
 fi
 if [[ "$integration" == "opencode" ]]; then
@@ -77,7 +77,7 @@ python3 "$project_root/install_state.py" begin || fail "Could not record pre-ins
 
 say "Installing ai-cross-mem for macOS..."
 mkdir -p "$memory_dir"
-if [[ "$integration" == "claude" || "$integration" == "both" ]]; then
+if [[ "$integration" == "claude" ]]; then
     mkdir -p "$claude_dir/skills" "$claude_skill"
     copy_skill "$project_root/skills/claude/ai-cross-mem" "$claude_skill"
 fi
@@ -135,12 +135,12 @@ PY
     say "Updated managed configuration: $destination"
 }
 
-if [[ "$integration" == "claude" || "$integration" == "both" ]]; then
+if [[ "$integration" == "claude" ]]; then
     append_config "$project_root/config/claude/AGENTS.md" "$claude_dir/AGENTS.md" "ai-cross-mem: Shared Memory System"
     append_config "$project_root/config/claude/CLAUDE.md" "$claude_dir/CLAUDE.md" "ai-cross-mem: Shared Memory System"
 fi
 
-if [[ "$integration" == "windsurf" || "$integration" == "both" ]]; then
+if [[ "$integration" == "windsurf" ]]; then
     mkdir -p "$windsurf_dir"
     [[ -d "$project_root/skills/windsurf/ai-cross-mem" ]] || fail "Windsurf skill files are missing."
     mkdir -p "$windsurf_skill"
@@ -149,8 +149,6 @@ if [[ "$integration" == "windsurf" || "$integration" == "both" ]]; then
     mkdir -p "$windsurf_dir/ai-cross-mem"
     cp "$project_root/hooks/windsurf/check_memory.py" "$windsurf_dir/ai-cross-mem/"
     python3 "$project_root/hooks/windsurf/configure.py" || fail "Could not configure Windsurf hook."
-else
-    say "Windsurf not detected; skipping its installation."
 fi
 
 if [[ "$integration" == "opencode" ]]; then
@@ -196,7 +194,7 @@ if [[ "$integration" == "kiro" ]]; then
     append_config "$project_root/config/kiro/AGENTS.md" "$kiro_context" "ai-cross-mem: Shared Memory System"
 fi
 
-if [[ "$integration" == "claude" || "$integration" == "both" ]]; then
+if [[ "$integration" == "claude" ]]; then
 hook_source="$project_root/hooks/scripts/check_memory.py"
 [[ -f "$hook_source" ]] || fail "Hook script is missing: $hook_source"
 hook_dir="$claude_skill/hooks"

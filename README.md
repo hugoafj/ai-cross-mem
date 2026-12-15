@@ -49,9 +49,24 @@ release wheel and its
 Without a version pin, each bootstrapper queries GitHub's `/releases/latest`
 endpoint every time, checks that the wheel version matches the returned release
 tag, and installs that release's wheel.
+The bootstrapper installs the CLI only; it does not configure any IDE or coding assistant.
+
+### Set Up Your Integrations
+
+1. Run `ai-cm` to open the TUI. If it is not on `PATH`, run `pipx ensurepath` and reopen your terminal.
+2. Open **IDEs / CLIs**, check the tools you use, and choose **Save changes**. Review and confirm the changes.
+3. Start a new session in a tool you integrated. The assistant can save and recall shared memories during chat.
+
+You can also ask explicitly: "Make sure to store this decision in memory." In a new
+session, try: "Why did we decide to implement rate limiting that way?"
+
+### Releases And Updates
+
 The installed CLI's `update` command uses the same wheel-and-checksum release
 assets, upgrades itself with `pipx`, then refreshes integrations already
-recorded in its install manifest.
+recorded in its install manifest. After an update, close and reopen `ai-cm`
+to load the new version. If the manifest is missing, no integrations are
+automatically configured; choose them in **IDEs / CLIs** instead.
 Note: the initial `v0.1.0` GitHub release was published before wheel packaging
 was added and has no downloadable assets. The next release produced by the
 release workflow will include the wheel, source archive, and checksums needed
@@ -61,31 +76,19 @@ the **Release Please** workflow from GitHub Actions with that release tag to
 rebuild and attach its wheel, source archive, and checksums. Do not use this
 recovery path for `v0.1.0`, which predates the packaged source.
 
-The CLI entry points are `ai-cross-mem` and its short alias `ai-cm`. Running
-either without arguments opens an interactive Textual interface with a
-persistent section menu for integrations, projects, memory search, updates,
-doctor, status, and uninstall. Use Up/Down to select a section or move between
-its controls, Right to enter a section or move to the next control, and Left to
-return to the menu. Press Space to toggle an integration and Enter to activate a focused
-button; the footer lists shortcuts.
-Arrow navigation skips controls inside hidden confirmation panels, and canceling
-or completing a single-integration removal returns focus to its selector. Left
-and Right move between neighboring buttons in an action row before returning to
-the menu or continuing through the section.
-Integrations are never preselected based on detection: choose the ones you want
-to install, then review and confirm. Detected integrations are listed in a
-separate selector when you want to remove one. The TUI uses the Mossy Meadow
-palette (`#B3994D`, `#768948`, `#607744`, `#34623F`, `#1E2F23`) and a clean
-text-only title without a terminal logo. The selected menu item uses a dark
-green background with white text for clearer contrast, and checkbox indicators
-show the focused integration name with a dark green highlight and bold white
-text. The Home screen briefly explains how the app shares memories and helps
-manage integrations, browsing, and search. Project memory lists include type, title,
-date, and a preview; search runs across all projects. Memory files are read-only
-in the TUI. Use the mouse wheel for manual scrolling in the integrations panel;
-the arrow keys move focus through controls and bring the removal section into
-view when reached. Installer output is captured and shown in the panel so it
-does not overwrite the interactive screen.
+### Using The TUI
+
+Run `ai-cm` or `ai-cross-mem` without arguments to manage integrations, browse
+and search memories, check for updates, or run diagnostics. In **IDEs / CLIs**,
+installed integrations start checked. Check a tool to install it or uncheck it
+to remove its integration. **Save changes** affects only the tools you changed
+and keeps your saved memories.
+
+Use Up/Down to move, Right to enter a section, and Left to return to the menu.
+Press Space to toggle a checkbox, Enter to activate a button, or Ctrl+P to open
+the command palette. The footer lists the shortcuts.
+
+For scripts, pass an integration explicitly:
 
 ```bash
 ai-cross-mem install --integration codex
@@ -93,47 +96,11 @@ ai-cross-mem uninstall --integration codex
 ai-cm search --query "release workflow" --all-projects
 ```
 
-The TUI keeps long-running install/update/uninstall work in the background so
-the interface remains responsive. Removing one integration without uninstalling
-the others is supported by selecting it in the removal control or with the
-`uninstall --integration <name>` command. The update section compares
-installed and latest release versions. Doctor can run diagnostics and attempt
-repairs; uninstall asks for confirmation and never removes saved memories.
-The TUI layout uses the terminal's viewport width so the sidebar and workspace
-remain visible in Windows PowerShell as well as in terminal test runs.
-
-### Requirements
-
-- Python 3.8.1+ installed
-- At least one supported integration (choose which one(s) to install)
-- Windows PowerShell 5.1+ (Windows) or Bash 3.2+ (macOS)
-
-### Windows
-
-```powershell
-cd C:\AI_Projects\ai-cross-mem
-.\install.ps1 -Integration Both
-```
-
-Use `-Integration Claude`, `-Integration Windsurf`, `-Integration OpenCode`,
-`-Integration Copilot`, `-Integration Antigravity`, `-Integration GeminiCLI`,
-`-Integration Codex`, `-Integration Cursor`, or `-Integration Kiro` to install
-only one.
-The default is `Both`. On macOS, use `bash install.sh claude`,
-`bash install.sh windsurf`, `bash install.sh opencode`,
-`bash install.sh copilot`, `bash install.sh antigravity`,
-`bash install.sh gemini-cli`, `bash install.sh codex`, `bash install.sh cursor`,
-or `bash install.sh kiro`. The default
-`both` selection continues to install Claude and Windsurf.
-
-### macOS
-
-```bash
-cd ~/ai_projects/ai-cross-mem
-bash install.sh
-```
-
-The macOS installer requires Python 3. Each integration has its own skill and instructions; select one or more when installing. Commands are `claude`, `windsurf`, `opencode`, `copilot`, `antigravity`, `gemini-cli`, `codex`, `cursor`, and `kiro` for `install.sh`, and `Claude`, `Windsurf`, `OpenCode`, `Copilot`, `Antigravity`, `GeminiCLI`, `Codex`, `Cursor`, and `Kiro` for `install.ps1 -Integration`. `Both` selects Claude and Windsurf. All integrations share `~/Documents/ai-cross-mem`; their skill and global-instruction locations are described below under [What It Installs](#what-it-installs).
+From a source checkout, `bash install.sh claude` (macOS) or
+`.\install.ps1 -Integration Claude` (Windows PowerShell 5.1+) installs just the
+specified integration using the checked-out assets. If `--version`, `-Version`,
+or `AI_CROSS_MEM_VERSION` is set, the requested release takes precedence over
+the checkout instead.
 
 **Release 3 validation:** The installer, updater, uninstaller, and memory-search test suite passes on Windows. The macOS integration checks and the real Windsurf/Cascade `post_write_code` reminder were also completed manually by Hugo. CI runs the automated platform tests on Windows and macOS.
 

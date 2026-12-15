@@ -89,9 +89,7 @@ def _update_pipx_package(assume_yes=False):
         raise UpdateError("pipx is required to update the release installation.")
     if platform.system() not in ("Windows", "Darwin"):
         raise UpdateError("Updates are supported on Windows and macOS only.")
-    integrations = _installed_integrations().split(",")
-    if integrations == ["both"]:
-        integrations = ["both"]
+    integrations = [name for name in _installed_integrations().split(",") if name]
 
     temporary = tempfile.TemporaryDirectory(prefix="ai-cross-mem-update-")
     try:
@@ -186,7 +184,7 @@ def _installed_integrations():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         paths = manifest.get("items", {}).keys()
     except (OSError, json.JSONDecodeError, AttributeError):
-        return "both"
+        return ""
     integrations = set()
     for path in paths:
         normalized = str(path).replace("\\", "/").lower()
@@ -209,7 +207,7 @@ def _installed_integrations():
             integrations.add("cursor")
         if "/.kiro/skills/ai-cross-mem/" in normalized:
             integrations.add("kiro")
-    return ",".join(sorted(integrations)) if integrations else "both"
+    return ",".join(sorted(integrations))
 
 
 def install_manifest_path():
@@ -223,25 +221,24 @@ def install_manifest_path():
     return root / "ai-cross-mem" / "install-manifest.json"
 
 
-def _run_installer(source, integrations="both"):
-    selected = integrations.split(",")
-    if selected == ["claude", "windsurf"]:
-        selected = ["both"]
+def _run_installer(source, integrations):
+    if not integrations:
+        return
     system = platform.system()
     if system not in ("Windows", "Darwin"):
         raise UpdateError("Updates are supported on Windows and macOS only.")
-    for integration in selected:
+    for integration in integrations.split(","):
         if system == "Windows":
             windows_integration = {
                 "gemini-cli": "GeminiCLI",
-            }.get(integration, "Both" if integration == "both" else integration.capitalize())
+            }.get(integration, integration.capitalize())
             command = [
                 "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                "-File", str(source / "install.ps1"), "-Integration",
+                "-File", str(source / "install-integrations.ps1"), "-Integration",
                 windows_integration,
             ]
         else:
-            command = ["bash", str(source / "install.sh"), integration]
+            command = ["bash", str(source / "install-integrations.sh"), integration]
         try:
             subprocess.run(command, cwd=str(source), check=True)
         except FileNotFoundError as error:

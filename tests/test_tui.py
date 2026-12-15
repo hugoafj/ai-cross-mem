@@ -6,7 +6,7 @@ import unittest
 import types
 from unittest import mock
 
-from textual.widgets import Checkbox, DataTable, Input, Select, Static, TextArea
+from textual.widgets import Checkbox, DataTable, Input, Static, TextArea
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,21 @@ from ai_cross_mem.tui import AiCrossMemApp, MENU_ITEMS  # noqa: E402
 
 
 class TuiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_update_success_keeps_restart_instructions_visible(self):
+        app = AiCrossMemApp()
+        result = types.SimpleNamespace(stdout="Updated ai-cross-mem.", stderr="")
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
+                mock.patch("ai_cross_mem.tui.cli._run_python_resource", return_value=result), \
+                mock.patch.object(app, "_check_latest_release") as check:
+            async with app.run_test(size=(120, 40)) as pilot:
+                app._show_view("update")
+                app._start_operation("update", "Updating...")
+                await app.workers.wait_for_complete()
+                output = str(app.query_one("#update-output", Static).renderable)
+                self.assertIn("Close and reopen ai-cm", output)
+                self.assertIn("Updated ai-cross-mem", output)
+                check.assert_not_called()
+
     async def test_scalable_menu_keyboard_navigation_and_mouse_selection(self):
         app = AiCrossMemApp()
         with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None):
@@ -57,161 +72,105 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(app.focused.id, "integration-claude")
                 await pilot.press("down")
                 self.assertEqual(app.focused.id, "integration-windsurf")
+                await pilot.press("left")
+                self.assertEqual(app.focused.id, "main-menu")
                 await pilot.click("#main-menu", offset=(3, 1))
-                self.assertIn("enter/next", str(app.query_one("#help-line").renderable))
+                help_line = str(app.query_one("#help-line").renderable)
+                self.assertIn("Space toggle", help_line)
+                self.assertIn("Ctrl+P command palette", help_line)
+                await pilot.press("ctrl+p")
+                self.assertEqual(type(app.screen).__name__, "CommandPalette")
 
-    async def test_install_picker_starts_empty_and_does_not_remove_detected_integrations(self):
+    async def test_save_changes_only_applies_the_difference_and_reloads_installed_state(self):
         app = AiCrossMemApp()
-        manifest = {"items": {"C:/Users/example/.config/opencode/AGENTS.md": {}}}
-        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=manifest):
+        claude = "/home/example/.claude/AGENTS.md"
+        windsurf = "/home/example/.codeium/windsurf/AGENTS.md"
+        opencode = "/home/example/.config/opencode/AGENTS.md"
+        codex = "/home/example/.agents/skills/ai-cross-mem/SKILL.md"
+        items = {claude: {}, windsurf: {}, opencode: {}}
+
+        def install(integration, capture_output):
+            items[codex] = {}
+            return types.SimpleNamespace(stdout="Created integration files.", stderr="")
+
+        def uninstall(*args, **kwargs):
+            paths = {"claude": claude, "windsurf": windsurf}
+            items.pop(paths[args[-1]])
+
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value={"items": items}), \
+                mock.patch("ai_cross_mem.tui.cli._run_installer", side_effect=install) as installer, \
+                mock.patch("ai_cross_mem.tui.cli._run_python_resource", side_effect=uninstall) as remove:
             async with app.run_test(size=(120, 40)) as pilot:
+                await pilot.press("down", "right")
                 review = app.query_one("#review")
-                self.assertFalse(review.display)
-                self.assertFalse(app.query_one("#integration-opencode", Checkbox).value)
-                self.assertEqual(app.query_one("#remove-integration-select", Select).value, Select.BLANK)
-                app.query_one("#integration-opencode", Checkbox).value = True
-                app.query_one("#integration-codex", Checkbox).value = True
-                app._update_integration_actions()
-                self.assertTrue(review.display)
-                app._review_install()
-                summary = str(app.query_one("#summary", Static).renderable)
-                self.assertIn("Install or refresh these integrations: opencode, codex", summary)
-                self.assertIn("No other detected integrations will be removed.", summary)
-                self.assertEqual(app.selected_integrations, ["opencode", "codex"])
-                self.assertEqual(str(app.query_one("#confirm").label), "Confirm installation")
-                self.assertEqual(str(app.query_one("#review").label), "Install selected (2)")
-                self.assertIn(
-                    ("OpenCode", "opencode"),
-                    app.query_one("#remove-integration-select", Select)._options,
-                )
+                self.assertTrue(review.disabled)
+                for name in ("claude", "windsurf", "opencode"):
+                    self.assertTrue(app.query_one("#integration-" + name, Checkbox).value)
+                self.assertFalse(app.query_one("#integration-codex", Checkbox).value)
 
-    async def test_install_operation_only_runs_installers_for_user_selection(self):
-        app = AiCrossMemApp()
-        installer_result = types.SimpleNamespace(
-            stdout="Created integration files.", stderr=""
-        )
-        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
-                mock.patch(
-                    "ai_cross_mem.tui.cli._run_installer",
-                    return_value=installer_result,
-                ) as installer, \
-                mock.patch("ai_cross_mem.tui.cli._run_python_resource") as remove, \
-                mock.patch.object(
-                    app, "call_from_thread",
-                    side_effect=lambda callback, *args: callback(*args),
-                ):
-            async with app.run_test(size=(120, 40)) as pilot:
-                app.installed_integrations = ["opencode"]
-                app.selected_integrations = ["codex"]
-                app._show_view("integrations")
-                app._operation_worker("integrations")
-                await pilot.pause()
-                installer.assert_called_once_with("codex", capture_output=True)
+                await pilot.press("space", "down", "space")
+                app.query_one("#integration-codex", Checkbox).focus()
+                await pilot.press("space")
+                await pilot.click("#review")
+                summary = str(app.query_one("#summary", Static).renderable)
+                self.assertIn("Install: Codex", summary)
+                self.assertIn("Remove: Claude, Windsurf", summary)
+                self.assertNotIn("OpenCode", summary)
+                installer.assert_not_called()
                 remove.assert_not_called()
+
+                await pilot.press("enter")
+                await app.workers.wait_for_complete()
+                installer.assert_called_once_with("codex", capture_output=True)
+                self.assertEqual(remove.call_args_list, [
+                    mock.call("uninstall.py", "--integration", "claude", capture_output=True),
+                    mock.call("uninstall.py", "--integration", "windsurf", capture_output=True),
+                ])
+                self.assertTrue(app.query_one("#integration-opencode", Checkbox).value)
+                self.assertTrue(app.query_one("#integration-codex", Checkbox).value)
+                self.assertFalse(app.query_one("#integration-claude", Checkbox).value)
+                self.assertFalse(app.query_one("#integration-windsurf", Checkbox).value)
+                self.assertTrue(review.disabled)
                 output = app.query_one("#integration-output", TextArea).text
                 self.assertIn("Created integration files.", output)
-                self.assertIn("Installed / refreshed: codex.", output)
-                self.assertEqual(app.focused.id, "integration-output")
-                await pilot.press("down")
-                self.assertEqual(app.focused.id, "remove-integration-select")
-                await pilot.press("up")
-                self.assertEqual(app.focused.id, "integration-output")
+                self.assertIn("Removed: claude", output)
 
-    async def test_removal_selector_only_uninstalls_the_chosen_integration(self):
+    async def test_unchecking_the_last_integration_can_be_saved(self):
         app = AiCrossMemApp()
-        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value={}), \
-                mock.patch(
-                    "ai_cross_mem.tui.cli._detected_integrations",
-                    return_value=["opencode", "codex"],
-                ):
-            async with app.run_test(size=(120, 40)):
-                selector = app.query_one("#remove-integration-select", Select)
-                selector.value = "codex"
-                app._review_single_removal()
-                self.assertIn(
-                    "Remove codex?",
-                    str(app.query_one("#single-removal-summary").renderable),
-                )
-                with mock.patch("ai_cross_mem.tui.cli._run_python_resource") as remove, \
-                        mock.patch.object(app, "call_from_thread"):
-                    app._operation_worker("remove-one")
+        items = {"/home/example/.claude/AGENTS.md": {}}
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value={"items": items}), \
+                mock.patch("ai_cross_mem.tui.cli._run_installer") as installer, \
+                mock.patch("ai_cross_mem.tui.cli._run_python_resource",
+                           side_effect=lambda *args, **kwargs: items.clear()) as remove:
+            async with app.run_test(size=(120, 40)) as pilot:
+                await pilot.press("down", "right", "space")
+                await pilot.click("#review")
+                await pilot.press("enter")
+                await app.workers.wait_for_complete()
                 remove.assert_called_once_with(
-                    "uninstall.py", "--integration", "codex",
-                    capture_output=True,
+                    "uninstall.py", "--integration", "claude", capture_output=True,
                 )
+                installer.assert_not_called()
+                self.assertFalse(app.query_one("#integration-claude", Checkbox).value)
+                self.assertTrue(app.query_one("#review").disabled)
 
-    async def test_arrows_reach_install_and_confirmation_actions(self):
+    async def test_arrows_reach_save_and_confirmation_in_a_short_terminal(self):
         app = AiCrossMemApp()
         with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None):
-            async with app.run_test(size=(120, 40)) as pilot:
+            async with app.run_test(size=(80, 23)) as pilot:
                 await pilot.press("down", "right", "space")
                 self.assertEqual(app.focused.id, "integration-claude")
-                for _ in range(9):
-                    await pilot.press("down")
+                await pilot.press(*(["down"] * 9))
                 self.assertEqual(app.focused.id, "review")
-                self.assertEqual(str(app.query_one("#review").label), "Install selected (1)")
-                await pilot.press("enter")
-                await pilot.press("down")
-                self.assertEqual(app.focused.id, "confirm")
-
-    async def test_integration_confirmation_and_removal_controls_scroll_into_view(self):
-        app = AiCrossMemApp()
-        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
-                mock.patch(
-                    "ai_cross_mem.tui.cli._detected_integrations",
-                    return_value=["codex"],
-                ):
-            async with app.run_test(size=(110, 35)) as pilot:
-                await pilot.press("down", "right", "space")
-                for _ in range(9):
-                    await pilot.press("down")
-                await pilot.press("enter", "down", "down", "down")
-                selector = app.query_one("#remove-integration-select", Select)
-                self.assertEqual(app.focused, selector)
-                await pilot.press("enter", "down", "enter")
-                await pilot.press("right")
-                self.assertEqual(app.focused.id, "review-single-removal")
-                view = app.query_one("#view-integrations")
-                self.assertGreater(view.max_scroll_y, 0)
-                self.assertGreater(view.scroll_y, 0)
+                self.assertEqual(str(app.query_one("#review").label), "Save changes")
+                await pilot.press("enter", "right")
+                self.assertEqual(app.focused.id, "cancel-review")
                 self.assertLessEqual(
-                    app.query_one("#review-single-removal").region.bottom,
-                    view.region.bottom,
+                    app.focused.region.bottom, app.query_one("#view-integrations").region.bottom
                 )
-
-    async def test_arrow_navigation_skips_hidden_actions_and_cancel_returns_to_removal_picker(self):
-        app = AiCrossMemApp()
-        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value={}), \
-                mock.patch(
-                    "ai_cross_mem.tui.cli._detected_integrations",
-                    return_value=["codex"],
-                ):
-            async with app.run_test(size=(120, 40)) as pilot:
-                app._show_view("integrations")
-                controls = [widget.id for widget in app._section_controls()]
-                self.assertNotIn("confirm", controls)
-                self.assertNotIn("cancel-review", controls)
-                self.assertNotIn("confirm-single-removal", controls)
-                self.assertNotIn("cancel-single-removal", controls)
-
-                selector = app.query_one("#remove-integration-select", Select)
-                selector.focus()
-                await pilot.press("enter", "down", "enter")
-                self.assertEqual(selector.value, "codex")
-                await pilot.press("down")
-                self.assertEqual(app.focused.id, "review-single-removal")
                 await pilot.press("enter")
-                await pilot.press("down")
-                self.assertEqual(app.focused.id, "confirm-single-removal")
-                await pilot.press("down")
-                self.assertEqual(app.focused.id, "cancel-single-removal")
-                await pilot.press("left")
-                self.assertEqual(app.focused.id, "confirm-single-removal")
-                await pilot.press("down")
-                self.assertEqual(app.focused.id, "cancel-single-removal")
-                await pilot.press("enter")
-                self.assertEqual(app.focused.id, "remove-integration-select")
-
+                self.assertEqual(app.focused.id, "review")
+                self.assertFalse(app.query_one("#integration-review").display)
 
     async def test_projects_show_memory_metadata_and_open_full_content(self):
         with tempfile.TemporaryDirectory() as directory:
