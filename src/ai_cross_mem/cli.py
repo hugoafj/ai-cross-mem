@@ -4,8 +4,10 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
+import tempfile
 from typing import Optional
 
 import typer
@@ -137,6 +139,35 @@ def _run_python_resource(filename, *arguments, capture_output=False):
     )
 
 
+def _start_windows_update():
+    """Start a separate updater that waits for this process to exit."""
+    python = Path(getattr(sys, "_base_executable", sys.executable)).resolve()
+    prefix = Path(sys.prefix).resolve()
+    try:
+        inside_venv = os.path.commonpath((str(prefix), str(python))) == str(prefix)
+    except ValueError:
+        inside_venv = False
+    if not python.is_file() or ((prefix / "pyvenv.cfg").is_file() and inside_venv):
+        raise RuntimeError("Could not locate a Python interpreter outside the installed environment.")
+
+    directory = Path(tempfile.mkdtemp(prefix="ai-cross-mem-updater-"))
+    try:
+        script = directory / "update.py"
+        shutil.copy2(_resource_root() / "update.py", script)
+        environment = os.environ.copy()
+        for name in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
+            environment.pop(name, None)
+        subprocess.Popen(
+            [str(python), str(script), "--wait-for-pid", str(os.getpid())],
+            cwd=tempfile.gettempdir(),
+            env=environment,
+            creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0x10),
+        )
+    except Exception:
+        shutil.rmtree(directory)
+        raise
+
+
 @app.command()
 def install(
     integration: Optional[str] = typer.Option(
@@ -175,7 +206,11 @@ def update(
     """Update installed integrations from the latest GitHub release."""
     arguments = ["--yes"] if yes else []
     try:
-        _run_python_resource("update.py", *arguments)
+        if platform.system() == "Windows":
+            _start_windows_update()
+            typer.echo("Update started in a new window; this process must exit before installation.")
+        else:
+            _run_python_resource("update.py", *arguments)
     except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
         typer.echo("Update failed: {}".format(error), err=True)
         raise typer.Exit(code=1)

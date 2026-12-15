@@ -282,6 +282,29 @@ def update(source=None, assume_yes=False):
             temporary.cleanup()
 
 
+def _wait_for_windows_process(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel32.OpenProcess(0x00100000, False, pid)
+    if not handle:
+        error = ctypes.get_last_error()
+        if error == 87:
+            return
+        raise UpdateError("Cannot wait for the application to exit (Windows error {}).".format(error))
+    try:
+        if kernel32.WaitForSingleObject(handle, 0xFFFFFFFF) != 0:
+            raise UpdateError("Could not wait for the application to exit.")
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Update ai-cross-mem on Windows or macOS.")
     parser.add_argument(
@@ -293,12 +316,29 @@ def main(argv=None):
         action="store_true",
         help="Do not ask for confirmation before deleting files in the release manifest.",
     )
+    parser.add_argument("--wait-for-pid", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
+        if args.wait_for_pid is not None:
+            if os.name != "nt" or args.wait_for_pid <= 0 or args.source:
+                raise UpdateError("Invalid external update request.")
+            print("Waiting for ai-cross-mem to close before updating...", flush=True)
+            _wait_for_windows_process(args.wait_for_pid)
         update(source=args.source, assume_yes=args.yes)
     except UpdateError as error:
         print("Update failed: {}".format(error), file=sys.stderr)
         return 1
+    finally:
+        if args.wait_for_pid is not None and os.name == "nt":
+            script = Path(__file__).resolve()
+            if (script.parent.parent == Path(tempfile.gettempdir()).resolve() and
+                    script.parent.name.startswith("ai-cross-mem-updater-")):
+                try:
+                    script.unlink()
+                    script.parent.rmdir()
+                except OSError:
+                    pass
+            input("Press Enter to close this window.")
     return 0
 
 

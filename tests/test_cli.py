@@ -50,6 +50,56 @@ def load_cli():
 
 
 class CliTests(unittest.TestCase):
+    def test_windows_update_launches_external_updater_and_returns(self):
+        cli, messages = load_cli()
+        with mock.patch.object(cli.platform, "system", return_value="Windows"), \
+                mock.patch.object(cli, "_start_windows_update") as start, \
+                mock.patch.object(cli, "_run_python_resource") as run:
+            cli.update(yes=True)
+        start.assert_called_once_with()
+        run.assert_not_called()
+        self.assertTrue(any("window" in message.lower() for message, _ in messages))
+
+    def test_windows_updater_runs_copy_with_base_python_and_waits_for_parent(self):
+        cli, _ = load_cli()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resources = root / "resources"
+            resources.mkdir()
+            (resources / "update.py").write_text("# updater", encoding="utf-8")
+            stage = root / "stage"
+            stage.mkdir()
+            python = root / "python.exe"
+            python.touch()
+            with mock.patch.object(cli, "_resource_root", return_value=resources), \
+                    mock.patch.object(cli.sys, "_base_executable", str(python)), \
+                    mock.patch("tempfile.mkdtemp", return_value=str(stage)), \
+                    mock.patch.object(cli.subprocess, "Popen") as popen:
+                cli._start_windows_update()
+            self.assertEqual((stage / "update.py").read_text(encoding="utf-8"), "# updater")
+            args = popen.call_args.args[0]
+            self.assertEqual(args[:2], [str(python.resolve()), str(stage / "update.py")])
+            self.assertEqual(args[2:], ["--wait-for-pid", str(os.getpid())])
+            self.assertNotEqual(popen.call_args.kwargs["cwd"], str(resources))
+            self.assertNotEqual(popen.call_args.kwargs["creationflags"], 0)
+            self.assertNotIn("PYTHONPATH", popen.call_args.kwargs["env"])
+            self.assertNotIn("VIRTUAL_ENV", popen.call_args.kwargs["env"])
+
+    def test_macos_update_remains_synchronous(self):
+        cli, _ = load_cli()
+        with mock.patch.object(cli.platform, "system", return_value="Darwin"), \
+                mock.patch.object(cli, "_run_python_resource") as run:
+            cli.update(yes=True)
+        run.assert_called_once_with("update.py", "--yes")
+
+    def test_windows_launch_failure_is_reported(self):
+        cli, messages = load_cli()
+        with mock.patch.object(cli.platform, "system", return_value="Windows"), \
+                mock.patch.object(cli, "_start_windows_update", side_effect=OSError("launch failed")):
+            with self.assertRaises(CliExit):
+                cli.update(yes=True)
+        self.assertTrue(any("launch failed" in message and err for message, err in messages))
+
     def test_status_reports_integrations_from_install_manifest(self):
         cli, messages = load_cli()
         manifest = {
