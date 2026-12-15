@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/hugoafj/ai-cross-mem/compare/v0.3.0...v0.3.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **update:** prevent Windows self-update file locks ([7d7f448](https://github.com/hugoafj/ai-cross-mem/commit/7d7f44894078943f3cbaca76ba9c60418eec3407))
+* **update:** run Windows updates outside the installed environment ([31089ce](https://github.com/hugoafj/ai-cross-mem/commit/31089ceb386a2d0cbcd18ff945607a3fb044e52d))
+
 ## [0.3.0](https://github.com/hugoafj/ai-cross-mem/compare/v0.2.1...v0.3.0) (2026-12-15)
 
 
