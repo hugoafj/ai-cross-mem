@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/hugoafj/ai-cross-mem/compare/v0.3.1...v0.4.0) (2026-12-15)
+
+
+### Features
+
+* **tui:** add notebook and pencil sidebar logo ([87e02b7](https://github.com/hugoafj/ai-cross-mem/commit/87e02b7792739bc77759dac54298494ea2a4c388))
+* **tui:** add notebook and pencil sidebar logo ([7850a6e](https://github.com/hugoafj/ai-cross-mem/commit/7850a6e7c53a0c08ee791d4354b7f9f69f6a6c7d))
+
 ## [0.3.1](https://github.com/hugoafj/ai-cross-mem/compare/v0.3.0...v0.3.1) (2026-12-15)
 
 
