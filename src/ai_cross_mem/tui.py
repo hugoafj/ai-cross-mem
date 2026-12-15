@@ -9,6 +9,7 @@ import subprocess
 import sys
 import urllib.request
 
+from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -34,6 +35,17 @@ MENU_ITEMS = (
     ("doctor", "Doctor"),
     ("status", "Status"),
     ("uninstall", "Uninstall"),
+)
+
+NOTEBOOK_ART = (
+    " .--------------.   /\\\n"
+    " | o  ________  |  / /\n"
+    " | o  ________  | / /\n"
+    " | o  ________  |/ /\n"
+    " | o  ________  / /\n"
+    " | o           / /\n"
+    " | o          /_/\n"
+    " '-------------'"
 )
 
 
@@ -67,6 +79,7 @@ class AiCrossMemApp(App):
         padding: 1;
         margin-right: 1;
     }
+    #notebook-art { color: #B3994D; height: 8; }
     #logo { color: #B3994D; text-style: bold; height: 2; text-align: center; }
     #tagline { color: #FFFFFF; height: 2; text-align: center; }
     #main-menu { height: 1fr; margin-top: 1; }
@@ -157,6 +170,7 @@ class AiCrossMemApp(App):
     def compose(self) -> ComposeResult:
         with Horizontal(id="layout"):
             with Vertical(id="sidebar"):
+                yield Static(NOTEBOOK_ART, id="notebook-art", markup=False)
                 yield Static("ai-cross-mem", id="logo")
                 yield Static("Shared intelligence\nacross assistants", id="tagline")
                 yield OptionList(
@@ -288,11 +302,19 @@ class AiCrossMemApp(App):
         )
 
     def on_mount(self) -> None:
+        self._update_notebook_visibility(self.size.height)
         self._refresh_install_state()
         self._refresh_home()
         self._refresh_projects()
         self._refresh_status()
         self.query_one("#main-menu", OptionList).focus()
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._update_notebook_visibility(event.size.height)
+
+    def _update_notebook_visibility(self, height: int) -> None:
+        for art in self.query("#notebook-art"):
+            art.display = height >= 30
 
     def action_menu_down(self) -> None:
         self.query_one("#main-menu", OptionList).action_cursor_down()
