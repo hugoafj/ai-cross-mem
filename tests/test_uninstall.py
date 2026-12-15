@@ -106,14 +106,14 @@ class UninstallerTests(unittest.TestCase):
                 )
                 install = [
                     powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                    "-File", str(ROOT / "install.ps1"),
+                    "-File", str(ROOT / "install.ps1"), "-Integration", "Claude",
                 ]
                 uninstall = [
                     powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(ROOT / "uninstall.ps1"),
                 ]
             else:
-                install = ["bash", str(ROOT / "install.sh")]
+                install = ["bash", str(ROOT / "install.sh"), "claude"]
                 uninstall = ["bash", str(ROOT / "uninstall.sh")]
 
             run_checked(install, cwd=ROOT, env=env)
@@ -209,14 +209,14 @@ class UninstallerTests(unittest.TestCase):
                 )
                 install = [
                     powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                    "-File", str(ROOT / "install.ps1"),
+                    "-File", str(ROOT / "install.ps1"), "-Integration", "Claude",
                 ]
                 uninstall_command = [
                     powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(ROOT / "uninstall.ps1"),
                 ]
             else:
-                install = ["bash", str(ROOT / "install.sh")]
+                install = ["bash", str(ROOT / "install.sh"), "claude"]
                 uninstall_command = ["bash", str(ROOT / "uninstall.sh")]
 
             run_checked(install, cwd=ROOT, env=env)

@@ -1,8 +1,8 @@
 #!/usr/bin/env pwsh
 [CmdletBinding()]
 param(
-    [ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro", "Both")]
-    [string]$Integration = "Both",
+    [ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro")]
+    [string]$Integration,
     [string]$Version
 )
 
@@ -11,9 +11,14 @@ $scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 $integrationInstaller = Join-Path $scriptRoot "install-integrations.ps1"
 $skillsDirectory = Join-Path $scriptRoot "skills"
 
+if ($PSBoundParameters.ContainsKey("Version") -and -not $Version) {
+    throw "Invalid release version: $Version"
+}
+
 # A source checkout or installed wheel has the integration assets and can use
 # the existing safe installer. A standalone script bootstraps the wheel.
-if ((Test-Path $integrationInstaller) -and (Test-Path $skillsDirectory)) {
+if ($Integration -and -not $Version -and -not $env:AI_CROSS_MEM_VERSION -and
+    (Test-Path $integrationInstaller) -and (Test-Path $skillsDirectory)) {
     & $integrationInstaller -Integration $Integration
     exit $LASTEXITCODE
 }
@@ -82,21 +87,32 @@ try {
         throw "pipx could not install ai-cross-mem."
     }
 
-    if ($PSBoundParameters.ContainsKey("Integration")) {
-        $cliArguments = @("install", "--integration", $Integration.ToLowerInvariant())
+    if ($Integration) {
+        $name = if ($Integration -eq "GeminiCLI") { "gemini-cli" } else { $Integration.ToLowerInvariant() }
+        $pipxBinDirectory = (& $pipxCommand.Source environment --value PIPX_BIN_DIR 2>$null | Out-String).Trim()
+        $cliPath = if ($pipxBinDirectory) { Join-Path $pipxBinDirectory "ai-cross-mem.exe" }
+        if (-not $cliPath -or -not (Test-Path $cliPath)) {
+            $cliCommand = Get-Command ai-cross-mem -ErrorAction SilentlyContinue
+            if (-not $cliCommand) {
+                throw "CLI installed, but could not install $Integration. Open a new terminal and run ai-cm."
+            }
+            $cliPath = $cliCommand.Source
+        }
+        & $cliPath install --integration $name
+        if ($LASTEXITCODE -ne 0) { throw "Could not install the $Integration integration." }
     } else {
-        $cliArguments = @("install")
-    }
-    $pipxBinDirectory = (& $pipxCommand.Source environment --value PIPX_BIN_DIR 2>$null | Out-String).Trim()
-    $cliPath = Join-Path $pipxBinDirectory "ai-cross-mem.exe"
-    if (-not (Test-Path $cliPath)) {
-        $cliCommand = Get-Command ai-cross-mem -ErrorAction SilentlyContinue
-        if ($cliCommand) { $cliPath = $cliCommand.Source }
-    }
-    if (Test-Path $cliPath) {
-        & $cliPath @cliArguments
-    } else {
-        Write-Host "Installed ai-cross-mem. Open a new terminal and run: ai-cross-mem install"
+        Write-Host @'
+Installed ai-cross-mem. No IDE or CLI integrations were installed.
+
+Next steps:
+  1. Run ai-cm to open the TUI and manage integrations, search memories, or check for updates.
+     If the command is not found, run pipx ensurepath and reopen your terminal.
+  2. Open IDEs / CLIs, select your tools, choose Save changes, and exit the TUI.
+  3. Start a new session in an IDE or CLI you integrated.
+  4. Your assistant can save and recall shared memories during chat.
+  5. To save a memory explicitly, ask: "Make sure to store this decision in memory."
+  6. In a new session, ask: "Why did we decide to implement rate limiting that way?"
+'@
     }
 } finally {
     Remove-Item -LiteralPath $temporaryDirectory -Recurse -Force

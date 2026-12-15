@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import install_state
 import update
 from _support import run_checked
 
@@ -91,6 +92,44 @@ class UpdateTests(unittest.TestCase):
             with mock.patch.object(update, "install_manifest_path", return_value=manifest):
                 self.assertEqual(update._installed_integrations(), "windsurf")
 
+    def test_release_update_does_not_install_integrations_when_manifest_is_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bin_dir = Path(directory)
+            (bin_dir / ("ai-cross-mem.exe" if os.name == "nt" else "ai-cross-mem")).touch()
+            with mock.patch.object(update, "install_manifest_path", return_value=bin_dir / "missing"), \
+                    mock.patch.object(update, "_release_wheel", return_value=("v1.2.3", "test.whl", b"")), \
+                    mock.patch.object(update.platform, "system", return_value="Darwin"), \
+                    mock.patch.object(update.shutil, "which", return_value="pipx"), \
+                    mock.patch.object(update.subprocess, "run") as run:
+                run.return_value.stdout = directory
+                self.assertTrue(update.update())
+            self.assertEqual([call.args[0][:2] for call in run.call_args_list], [
+                ["pipx", "install"], ["pipx", "environment"],
+            ])
+
+    def test_release_update_refreshes_each_recorded_integration_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bin_dir = Path(directory)
+            executable = bin_dir / ("ai-cross-mem.exe" if os.name == "nt" else "ai-cross-mem")
+            executable.touch()
+            manifest = bin_dir / "manifest.json"
+            manifest.write_text(json.dumps({"items": {
+                "C:/Users/example/.claude/skills/ai-cross-mem/SKILL.md": {},
+                "C:/Users/example/.config/opencode/AGENTS.md": {},
+            }}), encoding="utf-8")
+            with mock.patch.object(update, "install_manifest_path", return_value=manifest), \
+                    mock.patch.object(update, "_release_wheel", return_value=("v1.2.3", "test.whl", b"")), \
+                    mock.patch.object(update.platform, "system", return_value="Darwin"), \
+                    mock.patch.object(update.shutil, "which", return_value="pipx"), \
+                    mock.patch.object(update.subprocess, "run") as run:
+                run.return_value.stdout = directory
+                self.assertTrue(update.update())
+            refreshes = [call.args[0] for call in run.call_args_list[2:]]
+            self.assertEqual(refreshes, [
+                [str(executable), "install", "--integration", "claude"],
+                [str(executable), "install", "--integration", "opencode"],
+            ])
+
     def test_update_selection_includes_opencode_and_multiple_integrations(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest = Path(directory) / "manifest.json"
@@ -164,6 +203,7 @@ class UpdateTests(unittest.TestCase):
                     mock.patch.object(update.subprocess, "run") as run:
                 update._run_installer(source, "claude,opencode")
             self.assertEqual(run.call_count, 2)
+            self.assertTrue(run.call_args_list[0].args[0][-2].endswith("install-integrations.sh"))
             self.assertEqual(run.call_args_list[0].args[0][-1], "claude")
             self.assertEqual(run.call_args_list[1].args[0][-1], "opencode")
 
@@ -174,6 +214,7 @@ class UpdateTests(unittest.TestCase):
                     mock.patch.object(update.subprocess, "run") as run:
                 update._run_installer(source, "gemini-cli")
             self.assertEqual(run.call_count, 1)
+            self.assertTrue(run.call_args.args[0][-3].endswith("install-integrations.ps1"))
             self.assertEqual(run.call_args.args[0][-1], "GeminiCLI")
 
     def test_legacy_manifest_rejects_path_traversal(self):
@@ -210,6 +251,19 @@ class UpdateTests(unittest.TestCase):
             env["HOME"] = str(home)
             env["USERPROFILE"] = str(home)
             env["LOCALAPPDATA"] = str(home / "AppData" / "Local")
+            state_root = (
+                Path(env["LOCALAPPDATA"]) if os.name == "nt" else
+                home / "Library" / "Application Support"
+            )
+            state = state_root / "ai-cross-mem"
+            state.mkdir(parents=True)
+            (state / "install-manifest.json").write_text(
+                json.dumps({
+                    "schema_version": install_state.SCHEMA_VERSION,
+                    "items": {str(obsolete): {}},
+                }),
+                encoding="utf-8",
+            )
             command = [
                 sys.executable,
                 str(ROOT / "update.py"),

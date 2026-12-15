@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -51,13 +52,133 @@ class InstallerTests(unittest.TestCase):
         powershell = (ROOT / "install-integrations.ps1").read_text(encoding="utf-8")
         shell = (ROOT / "install-integrations.sh").read_text(encoding="utf-8")
         self.assertIn(
-            '[ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro", "Both")]',
+            '[ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro")]',
             powershell,
         )
-        self.assertIn('integration="${1:-both}"', shell)
-        self.assertIn('"Codex", "Cursor", "Kiro"', powershell)
-        self.assertIn('claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both', shell)
-        self.assertIn('opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro|both', shell)
+        self.assertIn('claude|windsurf|opencode|copilot|antigravity|gemini-cli|codex|cursor|kiro)', shell)
+
+    @unittest.skipIf(os.name == "nt", "POSIX bootstrap test")
+    def test_bootstrap_does_not_invoke_the_cli_unless_an_integration_is_explicit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            script = temp / "install.sh"
+            shutil.copy2(ROOT / "install.sh", script)
+            filename = "ai_cross_mem-1.2.3-py3-none-any.whl"
+            wheel = b"mock release wheel"
+            (temp / "wheel").write_bytes(wheel)
+            (temp / "checksums").write_text(
+                "{}  {}\n".format(hashlib.sha256(wheel).hexdigest(), filename), encoding="utf-8"
+            )
+            (temp / "release").write_text(json.dumps({
+                "tag_name": "v1.2.3",
+                "assets": [
+                    {"name": filename, "browser_download_url": "https://example.test/wheel"},
+                    {"name": "checksums.txt", "browser_download_url": "https://example.test/checksums"},
+                ],
+            }), encoding="utf-8")
+            for name, body in {
+                "curl": 'case "$2" in */releases/*) cat "$FIXTURES/release";; '
+                        '*) cp "$FIXTURES/${2##*/}" "$4";; esac',
+                "pipx": 'case "$1" in install) test -f "$3";; environment) echo "$FIXTURES";; esac',
+                "ai-cross-mem": 'printf "%s\\n" "$*" >> "$FIXTURES/cli-calls"',
+            }.items():
+                stub = temp / name
+                stub.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+                stub.chmod(0o755)
+            env = dict(os.environ, FIXTURES=directory, AI_CROSS_MEM_VERSION="latest",
+                       PATH=directory + os.pathsep + os.environ["PATH"])
+            result = run_checked(["sh", str(script)], cwd=temp, env=env)
+            self.assertIn("No IDE or CLI integrations were installed", result.stdout)
+            self.assertIn("Save changes", result.stdout)
+            self.assertFalse((temp / "cli-calls").exists())
+
+            run_checked(["sh", str(script), "--integration", "codex"], cwd=temp, env=env)
+            self.assertEqual((temp / "cli-calls").read_text(), "install --integration codex\n")
+
+    @unittest.skipIf(os.name == "nt", "POSIX bootstrap test")
+    def test_source_checkout_version_pins_take_priority_over_local_assets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            script = temp / "install.sh"
+            shutil.copy2(ROOT / "install.sh", script)
+            (temp / "skills").mkdir()
+            (temp / "install-integrations.sh").write_text(
+                'printf "local %s\\n" "$1" >> "$FIXTURES/calls"\n', encoding="utf-8"
+            )
+            filename = "ai_cross_mem-1.2.3-py3-none-any.whl"
+            wheel = b"mock release wheel"
+            (temp / "wheel").write_bytes(wheel)
+            (temp / "checksums").write_text(
+                "{}  {}\n".format(hashlib.sha256(wheel).hexdigest(), filename), encoding="utf-8"
+            )
+            (temp / "release").write_text(json.dumps({
+                "tag_name": "v1.2.3",
+                "assets": [
+                    {"name": filename, "browser_download_url": "https://example.test/wheel"},
+                    {"name": "checksums.txt", "browser_download_url": "https://example.test/checksums"},
+                ],
+            }), encoding="utf-8")
+            for name, body in {
+                "curl": 'case "$2" in */releases/*) echo "$2" >> "$FIXTURES/requests"; '
+                        'cat "$FIXTURES/release";; *) cp "$FIXTURES/${2##*/}" "$4";; esac',
+                "pipx": 'case "$1" in install) test -f "$3";; environment) echo "$FIXTURES";; esac',
+                "ai-cross-mem": 'printf "release %s\\n" "$*" >> "$FIXTURES/calls"',
+            }.items():
+                stub = temp / name
+                stub.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+                stub.chmod(0o755)
+            env = dict(os.environ, FIXTURES=directory, PATH=directory + os.pathsep + os.environ["PATH"])
+            env.pop("AI_CROSS_MEM_VERSION", None)
+            run_checked(["sh", str(script), "codex"], cwd=temp, env=env)
+            self.assertEqual((temp / "calls").read_text(), "local codex\n")
+            self.assertFalse((temp / "requests").exists())
+
+            run_checked(
+                ["sh", str(script), "--version", "v1.2.3", "--integration", "codex"],
+                cwd=temp, env=env,
+            )
+            env["AI_CROSS_MEM_VERSION"] = "v1.2.3"
+            run_checked(["sh", str(script), "codex"], cwd=temp, env=env)
+            env["AI_CROSS_MEM_VERSION"] = "v9.9.9"
+            run_checked(
+                ["sh", str(script), "--version", "v1.2.3", "--integration", "codex"],
+                cwd=temp, env=env,
+            )
+            self.assertEqual((temp / "calls").read_text().splitlines(), [
+                "local codex",
+                "release install --integration codex",
+                "release install --integration codex",
+                "release install --integration codex",
+            ])
+            self.assertEqual((temp / "requests").read_text().splitlines(), [
+                "https://api.github.com/repos/hugoafj/ai-cross-mem/releases/tags/v1.2.3",
+                "https://api.github.com/repos/hugoafj/ai-cross-mem/releases/tags/v1.2.3",
+                "https://api.github.com/repos/hugoafj/ai-cross-mem/releases/tags/v1.2.3",
+            ])
+
+    @unittest.skipUnless(os.name == "nt", "Windows PowerShell test")
+    def test_windows_source_checkout_validates_pinned_version_before_local_install(self):
+        powershell = Path(os.environ.get("WINDIR", r"C:\Windows")) / \
+            "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, USERPROFILE=home, HOME=home)
+            env.pop("AI_CROSS_MEM_VERSION", None)
+            command = [
+                str(powershell), "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(ROOT / "install.ps1"), "-Integration", "Codex",
+            ]
+            for args, pinned_env in (
+                (["-Version", "invalid-version"], {}),
+                ([], {"AI_CROSS_MEM_VERSION": "invalid-version"}),
+            ):
+                with self.subTest(args=args, pinned_env=pinned_env):
+                    result = subprocess.run(
+                        command + args, cwd=ROOT, env={**env, **pinned_env},
+                        capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Invalid release version", result.stderr)
+                    self.assertFalse((Path(home) / ".agents").exists())
 
     def test_release_bootstrappers_download_wheel_verify_sha_and_use_pipx(self):
         powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
@@ -251,7 +372,7 @@ class InstallerTests(unittest.TestCase):
 
             env = os.environ.copy()
             env["HOME"] = home
-            command = ["bash", str(ROOT / "install.sh")]
+            command = ["bash", str(ROOT / "install.sh"), "claude"]
             run_checked(command, cwd=ROOT, env=env)
 
             skill = claude / "skills" / "ai-cross-mem"
@@ -297,6 +418,7 @@ class InstallerTests(unittest.TestCase):
                 "Bypass",
                 "-File",
                 str(ROOT / "install.ps1"),
+                "-Integration", "Claude",
             ]
             run_checked(command, cwd=ROOT, env=env)
             claude = Path(home) / ".claude"

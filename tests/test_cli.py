@@ -1,6 +1,8 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import types
@@ -64,14 +66,14 @@ class CliTests(unittest.TestCase):
         cli, _ = load_cli()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "install.ps1").touch()
+            (root / "install-integrations.ps1").touch()
             with mock.patch.object(cli, "_resource_root", return_value=root), \
                     mock.patch.object(cli.platform, "system", return_value="Windows"), \
                     mock.patch.object(cli.subprocess, "run") as run:
                 cli._run_installer("gemini-cli")
         command = run.call_args.args[0]
         self.assertEqual(command[-1], "GeminiCLI")
-        self.assertTrue(command[5].endswith("install.ps1"))
+        self.assertTrue(command[5].endswith("install-integrations.ps1"))
 
     def test_installer_can_capture_output_for_the_interactive_tui(self):
         cli, _ = load_cli()
@@ -82,12 +84,39 @@ class CliTests(unittest.TestCase):
         self.assertTrue(run.call_args.kwargs["capture_output"])
         self.assertTrue(run.call_args.kwargs["text"])
 
-    def test_install_prompts_for_an_integration_when_none_is_provided(self):
-        cli, _ = load_cli()
-        with mock.patch.object(cli.typer, "prompt", return_value="codex"), \
+    def test_install_without_an_integration_only_shows_setup_directions(self):
+        cli, messages = load_cli()
+        with mock.patch.object(cli.typer, "prompt") as prompt, \
                 mock.patch.object(cli, "_run_installer") as run_installer:
             cli.install()
-        run_installer.assert_called_once_with("codex")
+        prompt.assert_not_called()
+        run_installer.assert_not_called()
+        self.assertTrue(any("ai-cm" in message and "Save changes" in message for message, _ in messages))
+
+    def test_legacy_both_does_not_install_any_integration(self):
+        cli, messages = load_cli()
+        with mock.patch.object(cli.subprocess, "run") as run:
+            cli.install("both")
+        run.assert_not_called()
+        self.assertNotIn("both", cli.INTEGRATIONS)
+        self.assertTrue(any("No integrations were changed" in message for message, _ in messages))
+
+    def test_legacy_updater_command_succeeds_without_writing_integrations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = os.environ.copy()
+            env.update({
+                "HOME": directory,
+                "USERPROFILE": directory,
+                "LOCALAPPDATA": str(Path(directory) / "AppData" / "Local"),
+                "PYTHONPATH": str(ROOT / "src"),
+            })
+            result = subprocess.run(
+                [sys.executable, "-m", "ai_cross_mem.cli", "install", "--integration", "both"],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("No integrations were changed", result.stdout)
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_search_runs_bundled_searcher_and_displays_results(self):
         cli, messages = load_cli()

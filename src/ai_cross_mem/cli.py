@@ -26,7 +26,6 @@ INTEGRATIONS = {
     "codex": "Codex",
     "cursor": "Cursor",
     "kiro": "Kiro",
-    "both": "Both",
 }
 MANIFEST_NAME = "install-manifest.json"
 
@@ -111,11 +110,11 @@ def _run_installer(integration, capture_output=False):
     if system == "Windows":
         command = [
             "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-            "-File", str(root / "install.ps1"), "-Integration",
+            "-File", str(root / "install-integrations.ps1"), "-Integration",
             INTEGRATIONS[normalized],
         ]
     elif system == "Darwin":
-        command = ["bash", str(root / "install.sh"), normalized]
+        command = ["bash", str(root / "install-integrations.sh"), normalized]
     else:
         raise RuntimeError("Installation is currently supported on Windows and macOS.")
     return subprocess.run(
@@ -147,13 +146,17 @@ def install(
         help="Integration to install: {}".format(", ".join(INTEGRATIONS)),
     ),
 ):
-    """Install ai-cross-mem for one IDE or CLI integration."""
+    """Install one integration, or use ai-cm to manage several interactively."""
+    if integration is None:
+        typer.echo("Run ai-cm, open IDEs / CLIs, choose your tools, and select Save changes.")
+        return
+    if integration.lower() == "both":
+        # The v0.2.1 updater sends this when it cannot detect any integrations.
+        typer.echo(
+            "No integrations were changed. Run ai-cm to select the tools you use."
+        )
+        return
     try:
-        if integration is None:
-            integration = typer.prompt(
-                "Choose an integration ({})".format(", ".join(INTEGRATIONS)),
-                default="both",
-            )
         _run_installer(integration)
     except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
         typer.echo("Installation failed: {}".format(error), err=True)

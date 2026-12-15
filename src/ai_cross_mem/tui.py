@@ -16,10 +16,8 @@ from textual.widgets import (
     Button,
     Checkbox,
     DataTable,
-    Footer,
     Input,
     OptionList,
-    Select,
     Static,
     TextArea,
 )
@@ -101,7 +99,7 @@ class AiCrossMemApp(App):
     .hidden { display: none; }
     .view-title { color: #B3994D; text-style: bold; margin-bottom: 1; }
     .view-description { color: #FFFFFF; margin-bottom: 1; }
-    #integration-list { height: auto; max-height: 1fr; margin: 1 0; }
+    #integration-list { height: auto; margin: 1 0; }
     Checkbox { height: 1; border: none; padding: 0 1; background: transparent; }
     Checkbox:focus { text-style: bold; }
     Checkbox:focus > .toggle--label {
@@ -126,12 +124,12 @@ class AiCrossMemApp(App):
     Checkbox { color: #FFFFFF; }
     Checkbox:focus { color: #B3994D; text-style: bold; }
     DataTable { background: #34623F; color: #FFFFFF; }
-    Input, Select, TextArea {
+    Input, TextArea {
         background: #34623F;
         color: #FFFFFF;
         border: round #768948;
     }
-    Input:focus, Select:focus, TextArea:focus { border: round #B3994D; }
+    Input:focus, TextArea:focus { border: round #B3994D; }
     #summary, #diagnostic-output, #status-output, #update-output {
         height: auto;
         min-height: 3;
@@ -141,14 +139,14 @@ class AiCrossMemApp(App):
     DataTable { height: 1fr; min-height: 6; }
     #project-detail-content, #memory-detail-content { height: 1fr; margin-top: 1; }
     #memory-query { width: 1fr; }
-    #help-line { height: 1; color: #B3994D; padding: 0 2; }
-    #version-line { height: 1; color: #B3994D; padding: 0 2; dock: right; }
+    #help-line { height: auto; color: #B3994D; padding: 0 2; }
     """
 
     def __init__(self):
         super().__init__()
-        self.selected_integrations = []
         self.installed_integrations = []
+        self._install_state_error = None
+        self._operation = None
         self.memory_projects = []
         self.memory_results = []
         self.current_view = "home"
@@ -157,7 +155,6 @@ class AiCrossMemApp(App):
         self.version_latest = None
 
     def compose(self) -> ComposeResult:
-        yield Footer()
         with Horizontal(id="layout"):
             with Vertical(id="sidebar"):
                 yield Static("ai-cross-mem", id="logo")
@@ -187,19 +184,19 @@ class AiCrossMemApp(App):
                 with Vertical(classes="view hidden", id="view-integrations"):
                     yield Static("IDEs / CLIs", classes="view-title")
                     yield Static(
-                        "Choose which integrations to install. Nothing is preselected.",
+                        "",
+                        id="integration-description",
                         classes="view-description",
                     )
                     with Vertical(id="integration-list"):
                         for identifier, name in cli.INTEGRATIONS.items():
-                            if identifier != "both":
-                                yield Checkbox(name, id="integration-" + identifier)
+                            yield Checkbox(name, id="integration-" + identifier)
                     with Horizontal(id="integration-actions"):
-                        yield Button("Install selected", id="review", variant="primary", classes="hidden")
+                        yield Button("Save changes", id="review", variant="primary", disabled=True)
                     with Vertical(classes="hidden", id="integration-review"):
                         yield Static("", id="summary")
                         with Horizontal(classes="actions", id="review-actions"):
-                            yield Button("Confirm installation", id="confirm", variant="success")
+                            yield Button("Confirm changes", id="confirm", variant="success")
                             yield Button("Back", id="cancel-review")
                     yield TextArea(
                         "",
@@ -207,22 +204,6 @@ class AiCrossMemApp(App):
                         id="integration-output",
                         classes="hidden",
                     )
-                    yield Static("Remove an installed integration", classes="view-title")
-                    with Horizontal(classes="actions", id="single-removal-controls"):
-                        yield Select(
-                            [],
-                            prompt="Choose an installed integration",
-                            id="remove-integration-select",
-                        )
-                        yield Button("Review removal", id="review-single-removal", disabled=True)
-                    yield Static("", id="single-removal-summary", classes="hidden")
-                    with Horizontal(classes="actions hidden", id="single-removal-actions"):
-                        yield Button(
-                            "Confirm removal",
-                            id="confirm-single-removal",
-                            variant="error",
-                        )
-                        yield Button("Cancel", id="cancel-single-removal")
                 with Vertical(classes="view hidden", id="view-projects"):
                     yield Static("Projects", classes="view-title")
                     yield Static("Projects with saved Markdown memories.", classes="view-description")
@@ -301,10 +282,10 @@ class AiCrossMemApp(App):
                         )
                         yield Button("Cancel", id="cancel-uninstall")
         yield Static(
-            "↑/↓ select or move  ·  → enter/next  ·  ← menu  ·  Space toggle  ·  Enter activate  ·  q quit",
+            "↑/↓ move  ·  → enter/next  ·  ← menu  ·  Tab next  ·  Space toggle  ·  Enter activate\n"
+            "Esc back  ·  Ctrl+P command palette  ·  q quit  ·  v{}".format(__version__),
             id="help-line",
         )
-        yield Static("Version {}".format(__version__), id="version-line")
 
     def on_mount(self) -> None:
         self._refresh_install_state()
@@ -312,7 +293,6 @@ class AiCrossMemApp(App):
         self._refresh_projects()
         self._refresh_status()
         self.query_one("#main-menu", OptionList).focus()
-        self._update_integration_actions()
 
     def action_menu_down(self) -> None:
         self.query_one("#main-menu", OptionList).action_cursor_down()
@@ -349,7 +329,7 @@ class AiCrossMemApp(App):
         return [
             widget
             for widget in view.query(
-                "Button, Checkbox, Input, Select, DataTable, TextArea"
+                "Button, Checkbox, Input, DataTable, TextArea"
             )
             if widget.can_focus and self._is_available(widget, view)
         ]
@@ -366,7 +346,7 @@ class AiCrossMemApp(App):
     def _move_action_focus(self, direction: int) -> bool:
         focused = self.focused
         parent = focused.parent if focused is not None else None
-        if parent is None:
+        if not isinstance(parent, Horizontal):
             return False
         siblings = [
             child
@@ -443,31 +423,16 @@ class AiCrossMemApp(App):
 
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
         if event.checkbox.id and event.checkbox.id.startswith("integration-"):
+            self._hide_integration_review()
             self._update_integration_actions()
-
-    def on_select_changed(self, event: Select.Changed) -> None:
-        if event.select.id == "remove-integration-select":
-            self.query_one("#review-single-removal", Button).disabled = (
-                event.value in (None, Select.BLANK)
-            )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         action = event.button.id
         if action == "review":
-            self._review_install()
+            self._review_integration_changes()
         elif action == "cancel-review":
             self._hide_integration_review()
-        elif action == "review-single-removal":
-            self._review_single_removal()
-        elif action == "confirm-single-removal":
-            self._start_operation(
-                "remove-one",
-                "Removing {}...".format(self._selected_integration_to_remove),
-            )
-        elif action == "cancel-single-removal":
-            self.query_one("#single-removal-summary", Static).add_class("hidden")
-            self.query_one("#single-removal-actions").add_class("hidden")
-            self.query_one("#remove-integration-select", Select).focus()
+            self.query_one("#review", Button).focus()
         elif action == "confirm":
             self._apply_integration_changes()
         elif action == "refresh-projects":
@@ -527,32 +492,33 @@ class AiCrossMemApp(App):
                 widget.remove_class("hidden")
             else:
                 widget.add_class("hidden")
-        self.current_view = view
+        previous_view, self.current_view = self.current_view, view
         if view == "projects":
             self._refresh_projects()
         elif view == "status":
             self._refresh_status()
-        elif view == "integrations":
+        elif view == "integrations" and previous_view != view and self._operation is None:
             self._refresh_install_state()
-            self._update_integration_actions()
         elif view == "update":
             self._render_version_status()
 
     def _refresh_install_state(self) -> None:
         try:
             self.installed_integrations = cli._detected_integrations(cli._manifest())
-        except RuntimeError:
+            self._install_state_error = None
+        except RuntimeError as error:
             self.installed_integrations = []
-        removal_select = self.query_one("#remove-integration-select", Select)
-        removal_select.set_options(
-            [
-                (cli.INTEGRATIONS[integration], integration)
-                for integration in self.installed_integrations
-                if integration in cli.INTEGRATIONS and integration != "both"
-            ]
+            self._install_state_error = str(error)
+        for integration in cli.INTEGRATIONS:
+            self.query_one("#integration-" + integration, Checkbox).value = (
+                integration in self.installed_integrations
+            )
+        self.query_one("#integration-description", Static).update(
+            self._install_state_error or
+            "Installed integrations are checked. Check to install, uncheck to remove."
         )
-        removal_select.value = Select.BLANK
-        self.query_one("#review-single-removal", Button).disabled = True
+        self._hide_integration_review()
+        self._update_integration_actions()
 
     def _refresh_home(self) -> None:
         current = ", ".join(self.installed_integrations) or "none detected"
@@ -568,61 +534,47 @@ class AiCrossMemApp(App):
     def memory_root(self) -> Path:
         return cli._home_directory() / "Documents" / "ai-cross-mem"
 
+    def _integration_changes(self):
+        additions, removals = [], []
+        for integration in cli.INTEGRATIONS:
+            checked = self.query_one("#integration-" + integration, Checkbox).value
+            installed = integration in self.installed_integrations
+            if checked and not installed:
+                additions.append(integration)
+            elif installed and not checked:
+                removals.append(integration)
+        return additions, removals
+
     def _update_integration_actions(self) -> None:
-        selected = {
-            integration for integration in cli.INTEGRATIONS
-            if integration != "both"
-            and self.query_one("#integration-" + integration, Checkbox).value
-        }
-        if selected:
-            self.query_one("#review").remove_class("hidden")
-            count = len(selected)
-            self.query_one("#review", Button).label = (
-                "Install selected ({})".format(count)
-            )
-        else:
-            self.query_one("#review").add_class("hidden")
-
-    def _review_install(self) -> None:
-        selected = [
-            integration for integration in cli.INTEGRATIONS
-            if integration != "both"
-            and self.query_one("#integration-" + integration, Checkbox).value
-        ]
-        self.selected_integrations = selected
-        if not selected:
-            self.query_one("#summary", Static).update(
-                "Choose at least one integration to install."
-            )
-            return
-        self.query_one("#summary", Static).update(
-            "Install or refresh these integrations: {}\n"
-            "No other detected integrations will be removed.".format(
-                ", ".join(selected)
-            )
+        self.query_one("#review", Button).disabled = (
+            self._operation is not None
+            or self._install_state_error is not None
+            or not any(self._integration_changes())
         )
-        self.query_one("#confirm", Button).label = "Confirm installation"
+
+    def _review_integration_changes(self) -> None:
+        additions, removals = self._integration_changes()
+        if not any((additions, removals)) or self.query_one("#review", Button).disabled:
+            return
+        summary = []
+        if additions:
+            summary.append("Install: " + ", ".join(cli.INTEGRATIONS[item] for item in additions))
+        if removals:
+            summary.append("Remove: " + ", ".join(cli.INTEGRATIONS[item] for item in removals))
+        summary.append("Saved memories and unchanged integrations are kept.")
+        self.query_one("#summary", Static).update("\n".join(summary))
         self.query_one("#integration-review").remove_class("hidden")
-
-    def _review_single_removal(self) -> None:
-        selected = self.query_one("#remove-integration-select", Select).value
-        if selected in (None, Select.BLANK):
-            return
-        self._selected_integration_to_remove = str(selected)
-        self.query_one("#single-removal-summary", Static).update(
-            "Remove {}? Other integrations and saved memories will be kept.".format(
-                self._selected_integration_to_remove
-            )
-        )
-        self.query_one("#single-removal-summary").remove_class("hidden")
-        self.query_one("#single-removal-actions").remove_class("hidden")
+        self.query_one("#confirm", Button).focus()
 
     def _hide_integration_review(self) -> None:
         self.query_one("#integration-review").add_class("hidden")
 
     def _apply_integration_changes(self) -> None:
+        changes = self._integration_changes()
+        if not any(changes) or self.query_one("#review", Button).disabled:
+            return
         self._hide_integration_review()
-        self._start_operation("integrations", "Applying integration changes...")
+        self._start_operation("integrations", "Applying integration changes...", changes)
 
     def _refresh_projects(self) -> None:
         table = self.query_one("#projects-table", DataTable)
@@ -879,53 +831,47 @@ class AiCrossMemApp(App):
             )
         )
 
-    def _start_operation(self, operation: str, message: str) -> None:
+    def _start_operation(self, operation: str, message: str, changes=None) -> None:
+        if self._operation is not None:
+            return
         self._operation = operation
+        self._update_integration_actions()
         target = {
             "doctor": "#diagnostic-output",
             "repair": "#diagnostic-output",
             "update": "#update-output",
             "uninstall": "#uninstall-summary",
             "integrations": "#integration-output",
-            "remove-one": "#single-removal-summary",
         }[operation]
         if operation == "integrations":
+            self.query_one("#integration-list").disabled = True
             output = self.query_one(target, TextArea)
             output.remove_class("hidden")
             output.text = message
         else:
             self.query_one(target, Static).update(message)
         self.run_worker(
-            lambda: self._operation_worker(operation),
+            lambda: self._operation_worker(operation, changes),
             thread=True,
             exclusive=True,
         )
 
-    def _operation_worker(self, operation: str) -> None:
+    def _operation_worker(self, operation: str, changes=None) -> None:
         outputs = []
         try:
             if operation == "integrations":
-                for integration in self.selected_integrations:
+                additions, removals = changes
+                for integration in additions:
                     result = cli._run_installer(integration, capture_output=True)
                     output = self._command_output(result)
-                    if output:
-                        outputs.append("{} installer:\n{}".format(integration, output))
-                message = "Installed / refreshed: {}.".format(
-                    ", ".join(self.selected_integrations)
-                )
-            elif operation == "remove-one":
-                result = cli._run_python_resource(
-                    "uninstall.py",
-                    "--integration",
-                    self._selected_integration_to_remove,
-                    capture_output=True,
-                )
-                output = self._command_output(result)
-                if output:
-                    outputs.append(output)
-                message = "Removed integration: {}.".format(
-                    self._selected_integration_to_remove
-                )
+                    outputs.append("\n".join(filter(None, ("Installed: " + integration, output))))
+                for integration in removals:
+                    result = cli._run_python_resource(
+                        "uninstall.py", "--integration", integration, capture_output=True
+                    )
+                    output = self._command_output(result)
+                    outputs.append("\n".join(filter(None, ("Removed: " + integration, output))))
+                message = "Integration changes saved. Start a new session in your IDE or CLI."
             elif operation == "update":
                 result = cli._run_python_resource(
                     "update.py", "--yes", capture_output=True
@@ -933,7 +879,7 @@ class AiCrossMemApp(App):
                 output = self._command_output(result)
                 if output:
                     outputs.append(output)
-                message = "Update completed."
+                message = "Update completed. Close and reopen ai-cm to use the new version."
             elif operation == "uninstall":
                 result = cli._run_python_resource(
                     "uninstall.py", capture_output=True
@@ -1003,43 +949,32 @@ class AiCrossMemApp(App):
         )
 
     def _operation_finished(self, operation: str, success: bool, message: str) -> None:
+        self._operation = None
+        self._update_integration_actions()
         target = {
             "doctor": "#diagnostic-output",
             "repair": "#diagnostic-output",
             "update": "#update-output",
             "uninstall": "#uninstall-summary",
             "integrations": "#integration-output",
-            "remove-one": "#single-removal-summary",
         }[operation]
         if operation == "integrations":
             self.query_one(target, TextArea).text = message
         else:
             self.query_one(target, Static).update(message)
-        if operation in ("integrations", "remove-one", "repair", "uninstall"):
+        if operation in ("integrations", "update", "repair", "uninstall"):
             self._refresh_install_state()
             self._refresh_home()
             self._refresh_status()
             if operation == "integrations":
-                if success:
-                    for integration in cli.INTEGRATIONS:
-                        if integration != "both":
-                            self.query_one(
-                                "#integration-" + integration, Checkbox
-                            ).value = False
-                self._update_integration_actions()
-                self.query_one("#integration-review").add_class("hidden")
-                output = self.query_one("#integration-output", TextArea)
-                output.remove_class("hidden")
-                self.call_after_refresh(output.focus)
-            if operation == "remove-one":
-                self.query_one("#single-removal-actions").add_class("hidden")
-                self.query_one("#single-removal-summary").add_class("hidden")
-                self.query_one("#remove-integration-select", Select).focus()
+                self.query_one("#integration-list").disabled = False
+                if self.current_view == "integrations":
+                    self.call_after_refresh(self.query_one(target, TextArea).focus)
             if operation == "uninstall":
                 self.query_one("#uninstall-actions").add_class("hidden")
         if operation == "update" and success:
             self.version_latest = None
-            self._check_latest_release()
+            self.query_one("#update-now").add_class("hidden")
 
     def action_quit(self) -> None:
         self.exit()

@@ -6,23 +6,24 @@
 .DESCRIPTION
     Installs the ai-cross-mem shared memory system:
     - Creates the memory directory in ~/Documents/ai-cross-mem/
-    - Installs only the selected integration: Claude, Windsurf, or Both
+    - Installs only the selected integration
     - Preserves existing configuration and registers the selected hook
 
 .PARAMETER Verbose
     Shows detailed information during installation
 
 .EXAMPLE
-    .\install.ps1
-    .\install.ps1 -Verbose
+    .\install-integrations.ps1 -Integration Claude
 #>
 
 [CmdletBinding()]
 param(
     [switch]$VerboseMode,
-    [ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro", "Both")]
-    [string]$Integration = "Both"
+    [ValidateSet("Claude", "Windsurf", "OpenCode", "Copilot", "Antigravity", "GeminiCLI", "Codex", "Cursor", "Kiro")]
+    [string]$Integration
 )
+
+if (-not $Integration) { throw "Specify one integration with -Integration, or run ai-cm." }
 
 # Output colors
 function Write-Success { param($msg) Write-Host "[OK] $msg" -ForegroundColor Green }
@@ -140,7 +141,7 @@ if (Test-Path $memoryBase) {
 }
 
 # 4. Copy the skill to Claude
-if ($Integration -in @("Claude", "Both")) {
+if ($Integration -eq "Claude") {
 Write-Info "Installing skill for Claude Code..."
 $sourceSkill = Join-Path (Join-Path (Join-Path $projectRoot "skills") "claude") "ai-cross-mem"
 if (Test-Path $sourceSkill) {
@@ -177,7 +178,7 @@ if (Test-Path $sourceSkill) {
 # 5. Copy the skill to Windsurf (if installed)
 Write-Info "Checking Windsurf/Devin..."
 $windsurfBase = Join-Path (Join-Path $homeDir ".codeium") "windsurf"
-if ($Integration -in @("Windsurf", "Both")) {
+if ($Integration -eq "Windsurf") {
     New-Item -ItemType Directory -Force -Path $windsurfBase | Out-Null
     Write-Info "Windsurf found, installing skill..."
     $sourceWindsurf = Join-Path (Join-Path (Join-Path $projectRoot "skills") "windsurf") "ai-cross-mem"
@@ -201,7 +202,7 @@ if ($Integration -in @("Windsurf", "Both")) {
 }
 
 # 6. Handle the global Claude AGENTS.md (do NOT overwrite)
-if ($Integration -in @("Claude", "Both")) {
+if ($Integration -eq "Claude") {
 Write-Info "Configuring global AGENTS.md for Claude..."
 $agentsContent = Get-Content (Join-Path (Join-Path (Join-Path $projectRoot "config") "claude") "AGENTS.md") -Raw
 $agentsContent = "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->`n$agentsContent`n<!-- END AI-CROSS-MEM MANAGED BLOCK -->"
@@ -232,7 +233,7 @@ if (Test-Path $claudeAgents) {
 }
 
 # 7. Handle the global CLAUDE.md (do NOT overwrite)
-if ($Integration -in @("Claude", "Both")) {
+if ($Integration -eq "Claude") {
 Write-Info "Configuring global CLAUDE.md for Claude..."
 $claudeMdContent = Get-Content (Join-Path (Join-Path (Join-Path $projectRoot "config") "claude") "CLAUDE.md") -Raw
 $claudeMdContent = "<!-- BEGIN AI-CROSS-MEM MANAGED BLOCK -->`n$claudeMdContent`n<!-- END AI-CROSS-MEM MANAGED BLOCK -->"
@@ -263,7 +264,7 @@ if (Test-Path $claudeMd) {
 }
 
 # 8. Handle the Windsurf AGENTS.md (if applicable)
-if ($Integration -in @("Windsurf", "Both")) {
+if ($Integration -eq "Windsurf") {
     New-Item -ItemType Directory -Force -Path $windsurfBase | Out-Null
     $windsurfHookDir = Join-Path $windsurfBase "ai-cross-mem"
     New-Item -ItemType Directory -Force -Path $windsurfHookDir | Out-Null
@@ -437,11 +438,11 @@ foreach ($integrationName in @("Codex", "Cursor", "Kiro")) {
 }
 
 # 9. Copy the check_memory.py hook and register it in Claude's settings.json
-if ($Integration -in @("Claude", "Both")) {
+if ($Integration -eq "Claude") {
 Write-Info "Installing Claude automatic review hook..."
 $hookScript = Join-Path (Join-Path $projectRoot "hooks") "scripts"
 $hookScript = Join-Path $hookScript "check_memory.py"
-if ($Integration -in @("Claude", "Both") -and (Test-Path $hookScript)) {
+if ($Integration -eq "Claude" -and (Test-Path $hookScript)) {
     $claudeHooksDir = Join-Path (Join-Path (Join-Path $homeDir ".claude") "skills") "ai-cross-mem"
     $claudeHooksDir = Join-Path $claudeHooksDir "hooks"
     if (-not (Test-Path $claudeHooksDir)) {
@@ -497,13 +498,13 @@ Write-Host ""
 
 Write-Host "Installed files:" -ForegroundColor Cyan
 Write-Host "  -> Memories: $memoryBase" -ForegroundColor White
-if ($Integration -in @("Claude", "Both")) {
+if ($Integration -eq "Claude") {
     Write-Host "  -> Claude skill: $claudeSkills" -ForegroundColor White
     Write-Host "  -> Claude config: $claudeAgents" -ForegroundColor White
     Write-Host "  -> Claude config: $claudeMd" -ForegroundColor White
 }
 
-if ($Integration -in @("Windsurf", "Both")) {
+if ($Integration -eq "Windsurf") {
     Write-Host "  -> Windsurf skill: $windsurfSkills" -ForegroundColor White
     Write-Host "  -> Windsurf config: $windsurfAgents" -ForegroundColor White
 }
@@ -533,25 +534,4 @@ if ($Integration -eq "Kiro") {
     Write-Host "  -> Kiro global steering instructions: $kiroSteering" -ForegroundColor White
 }
 
-Write-Host ""
-Write-Host "Next steps:" -ForegroundColor Yellow
-if ($Integration -eq "Windsurf") {
-    Write-Host "  1. Restart Windsurf to load the skill and Cascade hook" -ForegroundColor White
-} elseif ($Integration -eq "Copilot") {
-    Write-Host "  1. Start a new GitHub Copilot Agent chat in VS Code" -ForegroundColor White
-} elseif ($Integration -eq "Antigravity") {
-    Write-Host "  1. Restart Antigravity IDE/app or start a new Antigravity CLI session" -ForegroundColor White
-} elseif ($Integration -eq "GeminiCLI") {
-    Write-Host "  1. Start a new Gemini CLI session (user skill: ~/.gemini/skills/ai-cross-mem)" -ForegroundColor White
-} elseif ($Integration -in @("Codex", "Cursor", "Kiro")) {
-    Write-Host "  1. Start a new $Integration session to discover its global skill" -ForegroundColor White
-} elseif ($Integration -eq "Both") {
-    Write-Host "  1. Open a new Claude Code session and restart Windsurf" -ForegroundColor White
-} else {
-    Write-Host "  1. Open a new Claude Code session" -ForegroundColor White
-}
-Write-Host "  2. Try: 'remember this: I installed ai-cross-mem'" -ForegroundColor White
-Write-Host "  3. In another session: 'what did we install recently?'" -ForegroundColor White
-Write-Host ""
-Write-Host "See README.md for more information and troubleshooting" -ForegroundColor Cyan
-Write-Host ""
+Write-Host "Installation complete. Start a new session in $Integration."
