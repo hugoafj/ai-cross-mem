@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import urllib.request
+import webbrowser
 
 from textual import events
 from textual.app import App, ComposeResult
@@ -36,6 +37,8 @@ MENU_ITEMS = (
     ("status", "Status"),
     ("uninstall", "Uninstall"),
 )
+
+REPOSITORY_URL = "https://github.com/hugoafj/ai-cross-mem"
 
 NOTEBOOK_ART = (
     " .--------------.   /\\\n"
@@ -107,6 +110,7 @@ class AiCrossMemApp(App):
         border: round #768948;
     }
     .view { height: 1fr; }
+    #view-home { height: auto; }
     #view-integrations { height: 1fr; overflow-y: auto; }
     #integration-review { height: auto; min-height: 6; }
     .hidden { display: none; }
@@ -149,6 +153,9 @@ class AiCrossMemApp(App):
         margin: 1 0;
     }
     #integration-output { height: 10; min-height: 5; margin: 1 0; }
+    #star-prompt { height: auto; border: round #768948; padding: 0 1; margin-bottom: 1; }
+    #star-title { color: #B3994D; text-style: bold; }
+    #star-actions { height: auto; }
     DataTable { height: 1fr; min-height: 6; }
     #project-detail-content, #memory-detail-content { height: 1fr; margin-top: 1; }
     #memory-query { width: 1fr; }
@@ -166,6 +173,8 @@ class AiCrossMemApp(App):
         self.current_project = None
         self.current_memory_path = None
         self.version_latest = None
+        self._star_prompt_eligible = False
+        self._star_prompt_active = False
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="layout"):
@@ -190,6 +199,15 @@ class AiCrossMemApp(App):
                         id="home-intro",
                         classes="view-description",
                     )
+                    with Vertical(id="star-prompt", classes="hidden"):
+                        yield Static("Enjoying ai-cross-mem?", id="star-title")
+                        yield Static(
+                            "A star helps others discover it.",
+                            id="star-prompt-message",
+                        )
+                        with Horizontal(id="star-actions"):
+                            yield Button("Star on GitHub", id="star-open")
+                            yield Button("Dismiss", id="star-dismiss", variant="primary")
                     yield Static("", id="home-summary")
                     yield Static(
                         "Choose a section from the menu. Mouse and keyboard navigation are supported.",
@@ -303,6 +321,7 @@ class AiCrossMemApp(App):
 
     def on_mount(self) -> None:
         self._update_notebook_visibility(self.size.height)
+        self._prepare_star_prompt()
         self._refresh_install_state()
         self._refresh_home()
         self._refresh_projects()
@@ -311,10 +330,41 @@ class AiCrossMemApp(App):
 
     def on_resize(self, event: events.Resize) -> None:
         self._update_notebook_visibility(event.size.height)
+        self._maybe_show_star_prompt(event.size.width, event.size.height)
 
     def _update_notebook_visibility(self, height: int) -> None:
         for art in self.query("#notebook-art"):
             art.display = height >= 30
+
+    def _prepare_star_prompt(self) -> None:
+        try:
+            state = cli._state_directory()
+            state.mkdir(parents=True, exist_ok=True)
+            try:
+                (state / "star-prompt-ready").touch(exist_ok=False)
+                return
+            except FileExistsError:
+                pass
+            self._star_prompt_eligible = not (state / "star-prompt-shown").exists()
+            self._maybe_show_star_prompt(self.size.width, self.size.height)
+        except OSError:
+            pass
+
+    def _maybe_show_star_prompt(self, width: int, height: int) -> None:
+        fits = width >= 80 and height >= 23
+        if self._star_prompt_active:
+            self.query_one("#star-prompt").set_class(not fits, "hidden")
+            return
+        if not self._star_prompt_eligible or not fits or self.current_view != "home":
+            return
+        try:
+            (cli._state_directory() / "star-prompt-shown").touch(exist_ok=False)
+        except OSError:
+            self._star_prompt_eligible = False
+            return
+        self._star_prompt_eligible = False
+        self._star_prompt_active = True
+        self.query_one("#star-prompt").remove_class("hidden")
 
     def action_menu_down(self) -> None:
         self.query_one("#main-menu", OptionList).action_cursor_down()
@@ -450,7 +500,22 @@ class AiCrossMemApp(App):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         action = event.button.id
-        if action == "review":
+        if action == "star-dismiss":
+            self._star_prompt_active = False
+            self.query_one("#star-prompt").add_class("hidden")
+            self.query_one("#main-menu", OptionList).focus()
+        elif action == "star-open":
+            try:
+                opened = webbrowser.open(REPOSITORY_URL)
+            except (OSError, webbrowser.Error):
+                opened = False
+            if opened:
+                self._star_prompt_active = False
+                self.query_one("#star-prompt").add_class("hidden")
+                self.query_one("#main-menu", OptionList).focus()
+            else:
+                self.query_one("#star-prompt-message", Static).update(REPOSITORY_URL)
+        elif action == "review":
             self._review_integration_changes()
         elif action == "cancel-review":
             self._hide_integration_review()
@@ -515,7 +580,9 @@ class AiCrossMemApp(App):
             else:
                 widget.add_class("hidden")
         previous_view, self.current_view = self.current_view, view
-        if view == "projects":
+        if view == "home":
+            self._maybe_show_star_prompt(self.size.width, self.size.height)
+        elif view == "projects":
             self._refresh_projects()
         elif view == "status":
             self._refresh_status()
