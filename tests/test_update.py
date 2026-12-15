@@ -6,6 +6,7 @@ import platform
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -36,6 +37,36 @@ def make_update_source(destination, legacy_manifest):
 
 
 class UpdateTests(unittest.TestCase):
+    def test_external_update_waits_before_installing(self):
+        events = []
+        with mock.patch.object(update, "os", types.SimpleNamespace(name="nt")), \
+                mock.patch.object(update, "_wait_for_windows_process",
+                                  side_effect=lambda pid: events.append(("wait", pid))), \
+                mock.patch.object(update, "update",
+                                  side_effect=lambda **kwargs: events.append(("install", kwargs))), \
+                mock.patch("builtins.input"):
+            self.assertEqual(update.main(["--wait-for-pid", "123"]), 0)
+        self.assertEqual(events, [("wait", 123), ("install", {"source": None, "assume_yes": False})])
+
+    def test_external_update_does_not_install_if_wait_fails(self):
+        with mock.patch.object(update, "os", types.SimpleNamespace(name="nt")), \
+                mock.patch.object(update, "_wait_for_windows_process",
+                                  side_effect=update.UpdateError("wait failed")), \
+                mock.patch.object(update, "update") as install, \
+                mock.patch("builtins.input"):
+            self.assertEqual(update.main(["--wait-for-pid", "123"]), 1)
+        install.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "Windows process handles required")
+    def test_external_updater_waits_until_parent_exits(self):
+        import subprocess
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.5)"])
+        try:
+            update._wait_for_windows_process(process.pid)
+            self.assertIsNotNone(process.poll())
+        finally:
+            process.wait()
+
     def test_release_wheel_verifies_checksum_without_requesting_source_archive(self):
         wheel = b"wheel bytes for verification"
         filename = "ai_cross_mem-1.2.3-py3-none-any.whl"

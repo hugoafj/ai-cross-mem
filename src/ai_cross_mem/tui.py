@@ -873,6 +873,10 @@ class AiCrossMemApp(App):
                     outputs.append("\n".join(filter(None, ("Removed: " + integration, output))))
                 message = "Integration changes saved. Start a new session in your IDE or CLI."
             elif operation == "update":
+                if cli.platform.system() == "Windows":
+                    cli._start_windows_update()
+                    self.call_from_thread(self.exit)
+                    return
                 result = cli._run_python_resource(
                     "update.py", "--yes", capture_output=True
                 )

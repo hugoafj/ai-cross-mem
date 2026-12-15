@@ -16,10 +16,39 @@ from ai_cross_mem.tui import AiCrossMemApp, MENU_ITEMS  # noqa: E402
 
 
 class TuiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_windows_update_starts_external_updater_and_exits(self):
+        app = AiCrossMemApp()
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
+                mock.patch("ai_cross_mem.tui.cli.platform.system", return_value="Windows"), \
+                mock.patch("ai_cross_mem.tui.cli._start_windows_update") as start, \
+                mock.patch("ai_cross_mem.tui.cli._run_python_resource") as run, \
+                mock.patch.object(app, "exit") as exit_app:
+            async with app.run_test(size=(120, 40)):
+                app._start_operation("update", "Updating...")
+                await app.workers.wait_for_complete()
+                start.assert_called_once_with()
+                run.assert_not_called()
+                exit_app.assert_called_once_with()
+
+    async def test_windows_update_launch_failure_keeps_tui_open(self):
+        app = AiCrossMemApp()
+        with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
+                mock.patch("ai_cross_mem.tui.cli.platform.system", return_value="Windows"), \
+                mock.patch("ai_cross_mem.tui.cli._start_windows_update",
+                           side_effect=OSError("launch failed")), \
+                mock.patch.object(app, "exit") as exit_app:
+            async with app.run_test(size=(120, 40)):
+                app._start_operation("update", "Updating...")
+                await app.workers.wait_for_complete()
+                output = str(app.query_one("#update-output", Static).renderable)
+                self.assertIn("launch failed", output)
+                exit_app.assert_not_called()
+
     async def test_update_success_keeps_restart_instructions_visible(self):
         app = AiCrossMemApp()
         result = types.SimpleNamespace(stdout="Updated ai-cross-mem.", stderr="")
         with mock.patch("ai_cross_mem.tui.cli._manifest", return_value=None), \
+                mock.patch("ai_cross_mem.tui.cli.platform.system", return_value="Darwin"), \
                 mock.patch("ai_cross_mem.tui.cli._run_python_resource", return_value=result), \
                 mock.patch.object(app, "_check_latest_release") as check:
             async with app.run_test(size=(120, 40)) as pilot:

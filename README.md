@@ -113,8 +113,9 @@ ai-cross-mem update
 ```
 
 The updater verifies and installs the latest release wheel, then refreshes the
-integrations recorded in the local install manifest. Close and reopen `ai-cm`
-after the update to load the new version.
+integrations recorded in the local install manifest. On Windows, the app exits
+and a separate updater window displays the result. On macOS, close and reopen
+`ai-cm` after the update to load the new version.
 
 From a source checkout, you can instead test an update from a local project copy:
 
