@@ -1,3 +1,3 @@
 """Command-line tools for managing ai-cross-mem installations."""
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
