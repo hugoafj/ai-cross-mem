@@ -352,8 +352,6 @@ def uninstall(delete_memories=False, integration=None):
             return
         manifest = dict(manifest)
         manifest["items"] = items
-        if integration != "claude":
-            manifest["hooks"] = []
     else:
         items = all_items
     settings = install_state.home_directory() / ".claude" / "settings.json"
