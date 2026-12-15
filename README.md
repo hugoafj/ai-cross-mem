@@ -68,9 +68,9 @@ recorded in its install manifest. After an update, close and reopen `ai-cm`
 to load the new version. If the manifest is missing, no integrations are
 automatically configured; choose them in **IDEs / CLIs** instead.
 Note: the initial `v0.1.0` GitHub release was published before wheel packaging
-was added and has no downloadable assets. The next release produced by the
-release workflow will include the wheel, source archive, and checksums needed
-by these bootstrap commands.
+was added and has no downloadable assets. Packaged releases starting with
+`v0.2.0` include the wheel, source archive, and checksums needed by these
+bootstrap commands.
 If an asset upload fails on a later packaged release, a maintainer can rerun
 the **Release Please** workflow from GitHub Actions with that release tag to
 rebuild and attach its wheel, source archive, and checksums. Do not use this
@@ -106,27 +106,26 @@ the checkout instead.
 
 ## Updating
 
-The updater downloads the latest published release from `hugoafj/ai-cross-mem`, then reruns the installer for integrations recorded in the local install manifest:
-
-```powershell
-# Windows
-python update.py
-```
+Open `ai-cm`, choose **Update**, and check for updates. Alternatively, run:
 
 ```bash
-# macOS
-python3 update.py
+ai-cross-mem update
 ```
 
-If a release declares deprecated files in `legacy-files.json`, the updater lists them and asks for confirmation before installation. It removes only those individual files from the supported skill directories, and only after the new installer succeeds; it never targets memories or global configuration. Use `--yes` to skip that confirmation in automation.
+The updater verifies and installs the latest release wheel, then refreshes the
+integrations recorded in the local install manifest. Close and reopen `ai-cm`
+after the update to load the new version.
 
-To test an update from a local project copy instead of downloading a release:
+From a source checkout, you can instead test an update from a local project copy:
 
 ```bash
 python update.py --source . --yes
 ```
 
-The updater requires a published GitHub release. If no release has been published yet, it reports that clearly; local-source mode remains available for testing.
+In local-source mode, the updater can remove deprecated files listed in
+`legacy-files.json` after the installer succeeds. Without `--yes`, it asks for
+confirmation before removing those files; it never targets memories or global
+configuration.
 
 ## What It Installs
 
@@ -342,6 +341,18 @@ On Windows, this runs the installer twice in an isolated temporary user folder a
 
 ## Uninstallation
 
+In `ai-cm`, choose **Uninstall** to remove all registered integrations while
+keeping the CLI and saved memories. To remove one integration, uncheck it in
+**IDEs / CLIs** and save the changes.
+
+To remove the CLI as well, close `ai-cm` and run:
+
+```bash
+pipx uninstall ai-cross-mem
+```
+
+From a source checkout, you can also remove integrations with:
+
 ```powershell
 # Windows
 .\uninstall.ps1
@@ -463,7 +474,9 @@ ai-cross-mem/
 
 ---
 
-**Version**: 1.0.0  
-**Last updated**: 2026-12-05
+**Latest release**: [![GitHub release](https://img.shields.io/github/v/release/hugoafj/ai-cross-mem)](https://github.com/hugoafj/ai-cross-mem/releases/latest)
+
+**Last updated**: 2026-12-15
+
 **Author**: Hugo Flores (https://github.com/hugoafj)
 **Co-Author**: Mauricio Silis (https://github.com/mauriish)
