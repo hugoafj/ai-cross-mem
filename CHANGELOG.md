@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/hugoafj/ai-cross-mem/compare/v0.4.0...v0.5.0) (2026-12-15)
+
+
+### Features
+
+* **tui:** add one-time GitHub star prompt ([5d553ee](https://github.com/hugoafj/ai-cross-mem/commit/5d553ee7ca7b01b5a6c2d1eac62d8f96f377b95a))
+* **tui:** add one-time GitHub star prompt ([6858d61](https://github.com/hugoafj/ai-cross-mem/commit/6858d610d67f97391965f16a5a100e2b4e9d46a6))
+
 ## [0.4.0](https://github.com/hugoafj/ai-cross-mem/compare/v0.3.1...v0.4.0) (2026-12-15)
 
 
